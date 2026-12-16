@@ -1,0 +1,59 @@
+# Define la base de datos del proyecto como codigo.
+# Al estar en el repo, cualquiera que clone CineIA levanta la MISMA base de datos
+# (misma version, mismas credenciales de dev) con un solo "npm run db:up".
+# No hay nada instalado en Windows: PostgreSQL vive entero dentro del contenedor.
+
+services:
+  # "db" es el nombre del servicio. Tambien es el hostname dentro de la red de
+  # Docker: si algun dia metes la API en un contenedor, se conectaria a "db:5432".
+  db:
+    # Imagen oficial de PostgreSQL sobre Alpine Linux (un Linux minimo).
+    # La variante alpine pesa ~150 MB menos que la normal; es el mismo Postgres.
+    # Fijar la version mayor (17) evita que un dia te actualice sola y rompa algo.
+    image: postgres:17-alpine
+
+    # Sin esto Docker inventa un nombre aleatorio en cada recreacion.
+    container_name: peliculas_db
+
+    # Arranca junto con Docker Desktop, pero NO si lo paraste tu a mano.
+    # Por eso tras "npm run db:stop" no vuelve solo: respeta tu decision.
+    restart: unless-stopped
+
+    # La imagen oficial lee estas variables SOLO la primera vez, cuando inicializa
+    # el cluster. Cambiarlas despues no tiene efecto: habria que borrar el volumen.
+    # Son credenciales de desarrollo local, por eso pueden ir en el repo.
+    # Las de produccion las inyectara el hosting como variables de entorno.
+    environment:
+      POSTGRES_USER: peliculas
+      POSTGRES_PASSWORD: peliculas_dev_pw
+      POSTGRES_DB: peliculas_dev
+
+    # "puerto_de_tu_windows:puerto_del_contenedor".
+    # Esta es la unica puerta que el contenedor abre hacia fuera, y es la que
+    # usa Prisma en DATABASE_URL (localhost:5432).
+    ports:
+      - "5432:5432"
+
+    volumes:
+      # Los datos viven en un volumen SEPARADO del contenedor, a proposito:
+      # puedes borrar y recrear el contenedor sin perder nada. Por eso
+      # "db:stop" y "db:down" son seguros, y "down -v" (que borra el volumen) no.
+      - pgdata:/var/lib/postgresql/data
+      # Todo .sql que haya aqui se ejecuta UNA sola vez: cuando el volumen se
+      # crea por primera vez. :ro = read-only, el contenedor no puede modificarlos.
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+
+    # Mismo concepto que el endpoint /api/health de la API, pero a nivel de
+    # contenedor: Docker pregunta cada 5s si Postgres acepta conexiones.
+    # Gracias a esto "npm run db:status" distingue entre "Up" (el proceso arranco)
+    # y "Up (healthy)" (ya acepta consultas). Entre uno y otro pasan unos segundos.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peliculas -d peliculas_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+# Volumen con nombre, gestionado por Docker (no es una carpeta de tu proyecto).
+# Docker le pone el prefijo del directorio: recomendador_de_peliculas_pgdata.
+volumes:
+  pgdata:

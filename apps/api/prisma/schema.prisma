@@ -1,0 +1,31 @@
+// Esquema de Prisma: la fuente de verdad del modelo de datos.
+// A partir de este archivo se generan dos cosas distintas:
+//   - el cliente tipado  (npx prisma generate)
+//   - las migraciones SQL (npx prisma migrate dev)
+// Docs: https://pris.ly/d/prisma-schema
+
+// Genera el cliente de TypeScript que importamos en src/prisma.ts.
+generator client {
+  // "prisma-client" es el generador moderno de Prisma 7 (el antiguo se llamaba
+  // "prisma-client-js" y escribia dentro de node_modules).
+  provider = "prisma-client"
+  // En Prisma 7 el output es OBLIGATORIO y el codigo sale como TypeScript.
+  // Esta carpeta esta en .gitignore: es codigo generado, no se commitea.
+  output   = "../src/generated/prisma"
+}
+
+// A que base de datos nos conectamos.
+datasource db {
+  provider = "postgresql"
+  // Fijate en que aqui NO hay campo "url".
+  // En Prisma 7 la cadena de conexion se configura en prisma7.config.ts, que es
+  // quien carga el .env. Antes se ponia url = env("DATABASE_URL") en este bloque.
+}
+
+// Todavia no hay modelos: es el siguiente paso.
+// Cada "model" se convertira en una tabla. Los previstos para CineIA:
+//   User               usuarios registrados (email + password hasheada con bcrypt)
+//   Recommendation     cada peticion de recomendacion hecha a la IA
+//   RecommendationItem las peliculas concretas que devolvio esa recomendacion
+//   WatchlistItem      peliculas que el usuario guardo para ver
+//   MovieCache         respuestas de TMDB cacheadas, para no repetir llamadas
