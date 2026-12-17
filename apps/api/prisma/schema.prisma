@@ -22,10 +22,162 @@ datasource db {
   // quien carga el .env. Antes se ponia url = env("DATABASE_URL") en este bloque.
 }
 
-// Todavia no hay modelos: es el siguiente paso.
-// Cada "model" se convertira en una tabla. Los previstos para CineIA:
-//   User               usuarios registrados (email + password hasheada con bcrypt)
-//   Recommendation     cada peticion de recomendacion hecha a la IA
-//   RecommendationItem las peliculas concretas que devolvio esa recomendacion
-//   WatchlistItem      peliculas que el usuario guardo para ver
-//   MovieCache         respuestas de TMDB cacheadas, para no repetir llamadas
+// =============================================================================
+// USUARIOS
+// =============================================================================
+
+model User {
+  // cuid y no un entero autoincremental: el id aparece en URLs y respuestas de
+  // la API, y una secuencia 1, 2, 3... filtra cuantos usuarios tienes y permite
+  // adivinar ids ajenos. Un cuid no dice nada y no se puede enumerar.
+  id String @id @default(cuid())
+
+  // @unique crea un indice unico EN LA BASE DE DATOS. Comprobarlo solo en el
+  // codigo ("busca el email, si no existe crea") no basta: dos registros
+  // simultaneos pueden pasar los dos la comprobacion antes de que ninguno haya
+  // insertado. La base de datos es el unico sitio donde la regla no tiene
+  // huecos.
+  //
+  // El email se guarda SIEMPRE en minusculas, normalizado en el codigo antes de
+  // insertar. Postgres distingue mayusculas, asi que sin eso "Ana@x.com" y
+  // "ana@x.com" serian dos cuentas distintas.
+  email String @unique
+
+  // El nombre dice que es: un HASH, nunca la contrasena. Llamar al campo
+  // "password" invita a que alguien, algun dia, guarde ahi el texto plano.
+  // Lo produce bcrypt; de un hash no se puede volver a la contrasena original.
+  passwordHash String
+
+  // Opcional: el registro solo pide email y contrasena. Si no lo rellena, el
+  // front mostrara la parte del email anterior a la @.
+  displayName String?
+
+  createdAt DateTime @default(now())
+  // @updatedAt lo mantiene Prisma solo: lo reescribe en cada update.
+  updatedAt DateTime @updatedAt
+
+  // Relaciones. No son columnas: existen solo en el cliente de Prisma, para
+  // poder escribir user.watchlist en lugar de un join a mano.
+  watchlist       WatchlistItem[]
+  recommendations Recommendation[]
+}
+
+// =============================================================================
+// PELICULAS GUARDADAS
+// =============================================================================
+
+// Una sola tabla cubre watchlist, favoritos e historial de vistas.
+// La alternativa seria una tabla por cosa, pero las tres responden a la misma
+// pregunta ("que relacion tiene ESTE usuario con ESTA pelicula") y tener tres
+// tablas permitiria el estado incoherente de que una pelicula este a la vez en
+// pendientes y en vistas. Con un unico estado, eso es imposible por diseno.
+enum WatchStatus {
+  PENDING // quiere verla
+  WATCHED // ya la vio
+  FAVORITE // la vio y le encanto
+}
+
+model WatchlistItem {
+  id String @id @default(cuid())
+
+  userId String
+  // onDelete: Cascade -> si se borra la cuenta, desaparecen sus peliculas
+  // guardadas. Sin esto Postgres impediria borrar al usuario (error de clave
+  // foranea) o dejaria filas huerfanas apuntando a un id que ya no existe.
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // El id de la pelicula EN TMDB. No hay clave foranea a MovieCache a
+  // proposito: la cache es desechable y puede vaciarse en cualquier momento,
+  // y no queremos que al limpiarla se lleve por delante la watchlist de nadie.
+  // Las dos tablas se cruzan en el codigo, no en la base de datos.
+  tmdbId Int
+
+  status WatchStatus @default(PENDING)
+
+  addedAt DateTime @default(now())
+
+  // Un usuario no puede guardar dos veces la misma pelicula. Si vuelve a
+  // guardarla cambiando el estado, es un update de esta fila, no una nueva.
+  @@unique([userId, tmdbId])
+  // La consulta mas frecuente es "dame la watchlist de este usuario filtrada
+  // por estado". Sin indice, Postgres recorreria la tabla entera cada vez.
+  @@index([userId, status])
+}
+
+// =============================================================================
+// RECOMENDACIONES DE LA IA
+// =============================================================================
+
+model Recommendation {
+  id String @id @default(cuid())
+
+  // NULLABLE a proposito: pedir recomendaciones es publico, no hace falta
+  // cuenta. Las de los anonimos se guardan con userId = null, lo que permite
+  // medir el uso real sin obligar a nadie a registrarse.
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Lo que escribio el usuario ("algo como Interstellar pero mas corto").
+  prompt String
+
+  // Que modelo respondio. Parece un detalle, pero cuando dentro de tres meses
+  // las recomendaciones empeoren, esta columna es la que permite saber si fue
+  // por un cambio de modelo o por un cambio en el prompt.
+  model String
+
+  createdAt DateTime @default(now())
+
+  items RecommendationItem[]
+
+  // Para pintar "tus recomendaciones anteriores", de la mas reciente a la mas
+  // antigua. El orden del indice (desc) coincide con el de la consulta.
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model RecommendationItem {
+  id String @id @default(cuid())
+
+  recommendationId String
+  // Cascade: los items no tienen sentido sueltos. Si se borra la
+  // recomendacion, se van con ella.
+  recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  tmdbId Int
+
+  // El porque de la IA: "comparte el tono melancolico de Interstellar pero
+  // dura 100 minutos". Es la mitad del valor del producto; sin esto solo
+  // tendrias una lista de titulos.
+  reason String
+
+  // La IA devuelve una lista ORDENADA, y las filas de una tabla no tienen
+  // orden propio: sin esta columna, cada consulta podria devolverlas barajadas.
+  position Int
+
+  // La IA a veces repite la misma pelicula dentro de una respuesta. Esto lo
+  // impide a nivel de base de datos en lugar de confiar en que no pase.
+  @@unique([recommendationId, tmdbId])
+}
+
+// =============================================================================
+// CACHE DE TMDB
+// =============================================================================
+
+model MovieCache {
+  // El id de TMDB ES la clave primaria: ya es unico y estable, no hace falta
+  // inventar otro id ni mantener un @unique aparte.
+  tmdbId Int @id
+
+  // La pelicula ya mapeada a NUESTRA forma (la de src/tmdb.ts), no el JSON
+  // crudo de TMDB. Json y no columnas sueltas porque esto es una copia
+  // desechable: si manana anadimos un campo, no queremos una migracion.
+  payload Json
+
+  fetchedAt DateTime @default(now())
+
+  // Cuando deja de servir. Se guarda calculado en lugar de comparar
+  // "fetchedAt + TTL" en cada consulta: asi el indice puede usarse de verdad
+  // y se pueden borrar las caducadas con un solo DELETE.
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}

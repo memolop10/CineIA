@@ -20,7 +20,11 @@
     "db:down": "docker compose down",
     "db:psql": "docker compose exec db psql -U peliculas -d peliculas_dev",
     "db:status": "docker compose ps",
-    "check:keys": "node --env-file-if-exists=apps/api/.env scripts/check-keys.mjs"
+    "check:keys": "node --env-file-if-exists=apps/api/.env scripts/check-keys.mjs",
+    "db:studio": "prisma studio --config apps/api/prisma7.config.ts",
+    "db:migrate": "prisma migrate dev --config apps/api/prisma7.config.ts",
+    "db:generate": "prisma generate --config apps/api/prisma7.config.ts",
+    "db:seed": "tsx --env-file=apps/api/.env apps/api/prisma/seed.ts"
   },
   "engines": {
     "node": ">=22"

@@ -12,8 +12,19 @@
 // Ojo: esto configura la CLI, no la aplicacion. El codigo de la API recibe su
 // conexion a traves del adapter de src/prisma.ts.
 
-import 'dotenv/config'
+import { join } from 'node:path'
+import { config } from 'dotenv'
 import { defineConfig } from 'prisma/config'
+
+// Se carga el .env por RUTA ABSOLUTA, no con el atajo "import 'dotenv/config'".
+// Ese atajo busca el .env en el directorio desde el que lanzas el comando, asi
+// que funcionaba solo si estabas dentro de apps/api: desde la raiz del repo
+// (que es donde viven los scripts de npm) no encontraba nada y Prisma fallaba
+// con "No database URL found".
+//
+// import.meta.dirname es la carpeta de ESTE archivo, da igual desde donde se
+// invoque. Asi "npm run db:studio" funciona desde cualquier sitio.
+config({ path: join(import.meta.dirname, '.env') })
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
