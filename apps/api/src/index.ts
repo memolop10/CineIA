@@ -2,8 +2,10 @@
 // reales (auth, peliculas, recomendaciones) iran llegando por fases.
 
 import 'dotenv/config'
+import cookieParser from 'cookie-parser'
 import express from 'express'
 import { prisma } from './prisma.js'
+import { authRouter } from './routes/auth.js'
 import { moviesRouter } from './routes/movies.js'
 
 const app = express()
@@ -14,6 +16,12 @@ const port = Number(process.env.PORT ?? 3000)
 // Middleware: parsea el body JSON de las peticiones y lo deja en req.body.
 // Sin esto, req.body llega undefined en los POST.
 app.use(express.json())
+
+// Lee la cabecera Cookie de cada peticion y la deja parseada en req.cookies.
+// Sin esto, req.cookies llega undefined y el middleware de auth no encontraria
+// nunca la sesion. Va ANTES de montar las rutas: Express ejecuta los middleware
+// en el orden en que se declaran.
+app.use(cookieParser())
 
 // HEALTH CHECK
 //
@@ -50,6 +58,12 @@ app.get('/api/health', async (_req, res) => {
     res.status(503).json({ status: 'degraded', db: 'down' })
   }
 })
+
+// AUTENTICACION
+//
+// Registro e inicio de sesion son publicos por definicion. La unica ruta
+// protegida de este router es /me, que lleva su propio requireAuth dentro.
+app.use('/api/auth', authRouter)
 
 // PELICULAS (TMDB)
 //
