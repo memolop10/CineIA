@@ -7,6 +7,7 @@ import express from 'express'
 import { prisma } from './prisma.js'
 import { authRouter } from './routes/auth.js'
 import { moviesRouter } from './routes/movies.js'
+import { watchlistRouter } from './routes/watchlist.js'
 
 const app = express()
 // El hosting de produccion asigna el puerto por la variable PORT; en local no
@@ -72,6 +73,12 @@ app.use('/api/auth', authRouter)
 // ventaja de montarlo asi es que el prefijo se cambia en un solo sitio.
 // Son rutas publicas: no pasan por ningun middleware de autenticacion.
 app.use('/api/movies', moviesRouter)
+
+// WATCHLIST
+//
+// Router PRIVADO entero: requireAuth se aplica dentro, a todas sus rutas de
+// golpe. Es la primera parte de CineIA que exige cuenta.
+app.use('/api/watchlist', watchlistRouter)
 
 app.listen(port, () => {
   console.log(`[cineia-api] escuchando en http://localhost:${port}`)
