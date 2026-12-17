@@ -13,8 +13,8 @@ import { z } from 'zod'
 import { requireAuth } from '../auth/middleware.js'
 import { prisma } from '../prisma.js'
 import { WatchStatus } from '../generated/prisma/enums.js'
-import { TmdbError, getMovieDetails } from '../tmdb.js'
-import type { MovieDetails } from '../tmdb.js'
+import { getMovieCached, getMoviesCached } from '../movieCache.js'
+import { TmdbError } from '../tmdb.js'
 
 export const watchlistRouter = Router()
 
@@ -64,24 +64,21 @@ watchlistRouter.get('/', async (req, res) => {
       select: { tmdbId: true, status: true, addedAt: true },
     })
 
-    // allSettled y no all: con all, UNA pelicula que falle en TMDB tumbaria la
-    // lista entera y el usuario no veria nada. Asi, la que falle se devuelve
-    // con movie: null y las demas se pintan igual.
+    // UNA consulta a la cache para todas las peliculas de la lista. Solo las
+    // que falten o esten caducadas llegan a TMDB, y esas van en paralelo.
     //
-    // Son N llamadas a TMDB, una por pelicula. Se lanzan en paralelo, asi que
-    // tarda lo que la mas lenta y no la suma. Aun asi es el sitio exacto donde
-    // entrara MovieCache: la mayoria de estas llamadas se repiten cada vez que
-    // el usuario abre su lista.
-    const detalles = await Promise.allSettled(items.map((i) => getMovieDetails(i.tmdbId)))
+    // La primera vez que el usuario abre su lista se pagan N llamadas; a partir
+    // de ahi, durante 24 horas, ninguna.
+    const peliculas = await getMoviesCached(items.map((i) => i.tmdbId))
 
     return res.json({
-      items: items.map((item, idx) => {
-        const r = detalles[idx]
-        return {
-          ...item,
-          movie: r.status === 'fulfilled' ? (r.value satisfies MovieDetails) : null,
-        }
-      }),
+      items: items.map((item) => ({
+        ...item,
+        // null cuando ni la cache ni TMDB pudieron dar la pelicula. El front
+        // pinta la entrada igualmente, sin poster: perder una ficha no debe
+        // hacer desaparecer la lista.
+        movie: peliculas.get(item.tmdbId) ?? null,
+      })),
     })
   } catch (err) {
     console.error('[watchlist] error al listar:', err)
@@ -138,13 +135,16 @@ watchlistRouter.put('/:tmdbId', async (req, res) => {
   const { status } = bodyParsed.data
 
   try {
-    // Se comprueba que la pelicula EXISTE en TMDB antes de guardarla.
+    // Se comprueba que la pelicula EXISTE antes de guardarla.
     //
-    // Cuesta una llamada, pero sin esto la tabla se llena de ids inventados que
-    // nadie podra pintar nunca, y el error aparece mucho mas tarde: al listar,
-    // lejos de donde se origino. Es mejor rechazarlo aqui, con un mensaje
-    // claro.
-    await getMovieDetails(tmdbId)
+    // Sin esto la tabla se llena de ids inventados que nadie podra pintar
+    // nunca, y el error aparece mucho mas tarde: al listar, lejos de donde se
+    // origino. Es mejor rechazarlo aqui, con un mensaje claro.
+    //
+    // Via cache: lo normal es que el usuario acabe de ver la ficha de esa
+    // pelicula, asi que ya estara guardada y esta comprobacion no cuesta ni
+    // una llamada a TMDB. De paso, la deja cacheada para el listado.
+    await getMovieCached(tmdbId)
 
     const item = await prisma.watchlistItem.upsert({
       // upsert, no create: si la pelicula ya estaba, el @@unique haria fallar un

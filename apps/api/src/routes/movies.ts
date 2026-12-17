@@ -1,14 +1,19 @@
 // Rutas de peliculas. Son PUBLICAS: buscar y consultar no requiere cuenta
 // (solo watchlist, favoritos e historial la pediran mas adelante).
 //
-// Estas rutas no contienen logica: validan lo que llega, llaman al cliente de
-// TMDB y traducen sus errores a respuestas HTTP. Toda la conversacion con TMDB
-// vive en src/tmdb.ts.
+// Estas rutas no contienen logica: validan lo que llega, piden los datos y
+// traducen los errores a respuestas HTTP.
+//
+// La ficha de una pelicula se pide a traves de src/movieCache.ts, que consulta
+// Postgres antes de ir a TMDB. Busqueda y populares van directas a src/tmdb.ts:
+// sus resultados cambian cada dia y dependen del texto buscado, asi que
+// cachearlos ocuparia mucho para acertar poco.
 
 import { Router } from 'express'
 import type { Response } from 'express'
 import { z } from 'zod'
-import { TmdbError, getMovieDetails, getPopularMovies, searchMovies } from '../tmdb.js'
+import { getMovieCached } from '../movieCache.js'
+import { TmdbError, getPopularMovies, searchMovies } from '../tmdb.js'
 
 export const moviesRouter = Router()
 
@@ -116,7 +121,9 @@ moviesRouter.get('/:id', async (req, res) => {
   }
 
   try {
-    res.json(await getMovieDetails(parsed.data))
+    // Via cache: la ficha de una pelicula popular la piden muchos usuarios
+    // y su contenido apenas cambia. Es el caso que mas se beneficia.
+    res.json(await getMovieCached(parsed.data))
   } catch (err) {
     sendError(res, err)
   }
