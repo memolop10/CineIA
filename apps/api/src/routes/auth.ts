@@ -4,6 +4,7 @@ import { Router } from 'express'
 import type { CookieOptions, Response } from 'express'
 import { z } from 'zod'
 import { prisma } from '../prisma.js'
+import { authLimiter } from '../rateLimit.js'
 import { requireAuth } from '../auth/middleware.js'
 import {
   MAX_PASSWORD_BYTES,
@@ -84,7 +85,7 @@ function startSession(res: Response, userId: string) {
 
 // --- POST /api/auth/register -------------------------------------------------
 
-authRouter.post('/register', async (req, res) => {
+authRouter.post('/register', authLimiter, async (req, res) => {
   const parsed = registerSchema.safeParse(req.body)
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0].message })
@@ -127,7 +128,7 @@ authRouter.post('/register', async (req, res) => {
 
 // --- POST /api/auth/login ----------------------------------------------------
 
-authRouter.post('/login', async (req, res) => {
+authRouter.post('/login', authLimiter, async (req, res) => {
   const parsed = credentialsSchema.safeParse(req.body)
   if (!parsed.success) {
     // Mensaje generico tambien aqui: decir "el email no tiene formato valido"

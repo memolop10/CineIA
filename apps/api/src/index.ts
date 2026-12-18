@@ -7,6 +7,7 @@ import express from 'express'
 import { prisma } from './prisma.js'
 import { authRouter } from './routes/auth.js'
 import { moviesRouter } from './routes/movies.js'
+import { recommendationsRouter } from './routes/recommendations.js'
 import { watchlistRouter } from './routes/watchlist.js'
 
 const app = express()
@@ -16,6 +17,26 @@ const port = Number(process.env.PORT ?? 3000)
 
 // Middleware: parsea el body JSON de las peticiones y lo deja en req.body.
 // Sin esto, req.body llega undefined en los POST.
+// CONFIANZA EN EL PROXY
+//
+// En produccion la API no recibe las peticiones directamente: delante hay un
+// proxy (el de Render, y el rewrite de Netlify). Para Express, TODAS las
+// peticiones vendrian entonces de la IP de ese proxy, y el limitador por IP
+// metria a todos los usuarios anonimos del mundo en un unico cupo compartido.
+//
+// Con esto, Express lee la IP real de la cabecera X-Forwarded-For.
+//
+// El 1 significa "fiate de UN salto". No se pone true: esa cabecera la puede
+// escribir cualquiera, y confiar en toda la cadena permitiria a un atacante
+// inventarse una IP distinta en cada peticion para saltarse el limite. Con 1,
+// solo se cree al proxy inmediato, que es el nuestro.
+//
+// En local no hay proxy, asi que queda desactivado: activarlo haria que
+// Express se creyera una X-Forwarded-For falsa enviada a mano.
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1)
+}
+
 app.use(express.json())
 
 // Lee la cabecera Cookie de cada peticion y la deja parseada en req.cookies.
@@ -79,6 +100,13 @@ app.use('/api/movies', moviesRouter)
 // Router PRIVADO entero: requireAuth se aplica dentro, a todas sus rutas de
 // golpe. Es la primera parte de CineIA que exige cuenta.
 app.use('/api/watchlist', watchlistRouter)
+
+// RECOMENDACIONES (Gemini)
+//
+// Router MIXTO: el POST que genera recomendaciones es publico y el GET del
+// historial exige cuenta. Por eso el middleware va ruta por ruta dentro del
+// router, y no aplicado al conjunto como en watchlist.
+app.use('/api/recommendations', recommendationsRouter)
 
 app.listen(port, () => {
   console.log(`[cineia-api] escuchando en http://localhost:${port}`)
