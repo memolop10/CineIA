@@ -1,0 +1,230 @@
+// Tests del emparejador de titulos.
+//
+// Es la logica mas fragil del proyecto y la unica que ya produjo un bug real:
+// filtrar por ano antes que por titulo hacia que "The Matrix (2001)" resolviera
+// a "The Matrix Revisited", un documental. El caso esta abajo, y existe para
+// que ese fallo no vuelva.
+//
+// TMDB va mockeado entero. No se prueba que TMDB funcione, sino COMO ELEGIMOS
+// entre lo que devuelve: para eso hay que controlar exactamente lo que llega.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Movie, MovieDetails, SearchResult } from './tmdb.js'
+import type { Suggestion } from './gemini.js'
+
+vi.mock('./tmdb.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./tmdb.js')>()),
+  searchMovies: vi.fn(),
+}))
+vi.mock('./movieCache.js', () => ({ getMoviesCached: vi.fn() }))
+
+const { searchMovies } = await import('./tmdb.js')
+const { getMoviesCached } = await import('./movieCache.js')
+const { resolveSuggestions } = await import('./resolveSuggestions.js')
+
+function resultado(id: number, title: string, originalTitle: string, year: number): Movie {
+  return {
+    id,
+    title,
+    originalTitle,
+    overview: '',
+    posterUrl: null,
+    backdropUrl: null,
+    releaseDate: `${year}-01-01`,
+    year,
+    rating: 8,
+    voteCount: 100,
+  }
+}
+
+function busqueda(results: Movie[]): SearchResult {
+  return { page: 1, totalPages: 1, totalResults: results.length, results }
+}
+
+function sugerencia(title: string, originalTitle: string, year: number): Suggestion {
+  return { title, originalTitle, year, reason: 'porque si' }
+}
+
+// El cache devuelve una ficha para cualquier id que se le pida, para que los
+// tests se centren en el emparejamiento y no en los detalles.
+beforeEach(() => {
+  vi.mocked(getMoviesCached).mockImplementation(async (ids: number[]) => {
+    return new Map(ids.map((id) => [id, { id } as MovieDetails]))
+  })
+})
+
+describe('eleccion del resultado correcto', () => {
+  it('elige el que coincide en titulo y ano', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([
+        resultado(999, 'Otra cosa', 'Something Else', 1999),
+        resultado(603, 'Matrix', 'The Matrix', 1999),
+      ]),
+    )
+
+    const r = await resolveSuggestions([sugerencia('Matrix', 'The Matrix', 1999)])
+
+    expect(r).toHaveLength(1)
+    expect(r[0].tmdbId).toBe(603)
+  })
+
+  it('EL BUG QUE YA PASO: con el ano equivocado, manda el titulo exacto', async () => {
+    // Esto es exactamente lo que devolvia TMDB al buscar "The Matrix": el
+    // documental de 2001 aparecia antes y cuadraba con el ano que dio la IA.
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([
+        resultado(14543, 'The Matrix Revisited', 'The Matrix Revisited', 2001),
+        resultado(603, 'Matrix', 'The Matrix', 1999),
+      ]),
+    )
+
+    // La IA se equivoca de ano: Matrix es de 1999, no de 2001.
+    const r = await resolveSuggestions([sugerencia('Matrix', 'The Matrix', 2001)])
+
+    // El titulo identifica la pelicula; el ano solo desempata entre homonimas.
+    expect(r[0].tmdbId).toBe(603)
+  })
+
+  it('acepta el ano como ultimo recurso si ningun titulo encaja', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([resultado(550, 'El club de la pelea', 'Fight Club', 1999)]),
+    )
+
+    // Titulo traducido distinto del que conoce TMDB: ni el original ni el
+    // espanol coinciden exactamente, pero el ano si.
+    const r = await resolveSuggestions([sugerencia('El club de la lucha', 'Fight Clubb', 1999)])
+
+    expect(r[0].tmdbId).toBe(550)
+  })
+
+  it('ignora los acentos al comparar titulos', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([resultado(194, 'Amélie', 'Le Fabuleux Destin d’Amélie Poulain', 2001)]),
+    )
+
+    // Sin normalizar, "Amelie" nunca encontraria a "Amélie".
+    const r = await resolveSuggestions([sugerencia('Amelie', 'Amélie', 2001)])
+
+    expect(r[0].tmdbId).toBe(194)
+  })
+
+  it('tolera un ano de diferencia', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([resultado(496243, 'Parásitos', 'Gisaengchung', 2019)]),
+    )
+
+    // Estreno en festival un ano y en salas al siguiente: pasa de verdad.
+    const r = await resolveSuggestions([sugerencia('Parasitos', 'Gisaengchung', 2020)])
+
+    expect(r[0].tmdbId).toBe(496243)
+  })
+})
+
+describe('descartes', () => {
+  it('descarta una pelicula inventada por la IA', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(busqueda([]))
+
+    const r = await resolveSuggestions([sugerencia('Zorg', 'The Last Voyage of Zorg', 2017)])
+
+    expect(r).toHaveLength(0)
+  })
+
+  it('descarta cuando hay resultados pero ninguno es creible', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([resultado(111, 'Cualquier cosa', 'Something Unrelated', 1975)]),
+    )
+
+    const r = await resolveSuggestions([sugerencia('Zorg', 'The Last Voyage of Zorg', 2017)])
+
+    // Devolver la pelicula equivocada con la explicacion de otra es peor que
+    // devolver una recomendacion menos.
+    expect(r).toHaveLength(0)
+  })
+
+  it('una busqueda que falla no tumba a las demas', async () => {
+    vi.mocked(searchMovies)
+      .mockRejectedValueOnce(new Error('TMDB caido'))
+      .mockResolvedValue(busqueda([resultado(603, 'Matrix', 'The Matrix', 1999)]))
+
+    const r = await resolveSuggestions([
+      sugerencia('La que falla', 'The One That Fails', 2000),
+      sugerencia('Matrix', 'The Matrix', 1999),
+    ])
+
+    expect(r).toHaveLength(1)
+    expect(r[0].tmdbId).toBe(603)
+  })
+})
+
+describe('duplicados y orden', () => {
+  it('fusiona dos sugerencias que resuelven a la misma pelicula', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([resultado(603, 'Matrix', 'The Matrix', 1999)]),
+    )
+
+    const r = await resolveSuggestions([
+      sugerencia('Matrix', 'The Matrix', 1999),
+      sugerencia('Matrix', 'The Matrix', 1999),
+    ])
+
+    // La tabla tiene un @@unique([recommendationId, tmdbId]): si llegaran dos,
+    // el guardado fallaria entero.
+    expect(r).toHaveLength(1)
+  })
+
+  it('conserva el orden en que las propuso la IA', async () => {
+    vi.mocked(searchMovies)
+      .mockResolvedValueOnce(busqueda([resultado(1, 'Primera', 'First', 2000)]))
+      .mockResolvedValueOnce(busqueda([resultado(2, 'Segunda', 'Second', 2001)]))
+      .mockResolvedValueOnce(busqueda([resultado(3, 'Tercera', 'Third', 2002)]))
+
+    const r = await resolveSuggestions([
+      sugerencia('Primera', 'First', 2000),
+      sugerencia('Segunda', 'Second', 2001),
+      sugerencia('Tercera', 'Third', 2002),
+    ])
+
+    // La IA devuelve una lista ORDENADA por relevancia. Si se barajara, la
+    // posicion que se guarda en RecommendationItem no significaria nada.
+    expect(r.map((x) => x.tmdbId)).toEqual([1, 2, 3])
+  })
+
+  it('arrastra el motivo de cada sugerencia a su pelicula', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([resultado(603, 'Matrix', 'The Matrix', 1999)]),
+    )
+
+    const r = await resolveSuggestions([
+      { title: 'Matrix', originalTitle: 'The Matrix', year: 1999, reason: 'el motivo exacto' },
+    ])
+
+    // Sin esto el producto se queda en una lista de titulos: el porque es la
+    // mitad del valor.
+    expect(r[0].reason).toBe('el motivo exacto')
+  })
+})
+
+describe('segundo intento con el titulo en espanol', () => {
+  it('busca por titulo espanol si el original no da nada', async () => {
+    vi.mocked(searchMovies)
+      // Primera llamada (titulo original): nada.
+      .mockResolvedValueOnce(busqueda([]))
+      // Segunda (titulo en espanol): aparece.
+      .mockResolvedValueOnce(busqueda([resultado(603, 'Matrix', 'The Matrix', 1999)]))
+
+    const r = await resolveSuggestions([sugerencia('Matrix', 'Mal Escrito Original', 1999)])
+
+    expect(searchMovies).toHaveBeenCalledTimes(2)
+    expect(r[0].tmdbId).toBe(603)
+  })
+
+  it('no repite la busqueda si los dos titulos son iguales', async () => {
+    vi.mocked(searchMovies).mockResolvedValue(busqueda([]))
+
+    await resolveSuggestions([sugerencia('The Matrix', 'The Matrix', 1999)])
+
+    // Gastar dos llamadas a TMDB para buscar exactamente lo mismo no tiene
+    // sentido.
+    expect(searchMovies).toHaveBeenCalledTimes(1)
+  })
+})

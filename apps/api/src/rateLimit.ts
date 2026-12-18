@@ -11,10 +11,27 @@
 // si hace falta) y da una razon real para registrarse, mas honesta que un muro
 // que impida probar el producto.
 
-import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
+import { MemoryStore, ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import type { Request } from 'express'
 
 const MINUTO = 60 * 1000
+
+// Los almacenes se crean a mano en lugar de dejar que la libreria los cree por
+// dentro. El motivo es poder vaciarlos desde los tests: el contador vive en
+// memoria del proceso y, sin reiniciarlo, los primeros tests consumirian el
+// cupo y los ultimos recibirian 429 sin razon aparente.
+//
+// (Paso por el que ya se paso: la primera tanda fallo justo asi, y los cinco
+// tests rotos eran los cinco ultimos del archivo.)
+const recommendationStore = new MemoryStore()
+const authStore = new MemoryStore()
+
+// Solo para los tests. En produccion nadie llama a esto: los contadores se
+// vacian solos al cumplirse la ventana.
+export function resetRateLimits(): void {
+  recommendationStore.resetAll()
+  authStore.resetAll()
+}
 
 // Quien es "el que pide".
 //
@@ -35,6 +52,7 @@ function quienPide(req: Request): string {
 // --- Recomendaciones ---------------------------------------------------------
 
 export const recommendationLimiter = rateLimit({
+  store: recommendationStore,
   windowMs: 15 * MINUTO,
 
   // El limite se calcula por peticion, no es fijo: por eso puede mirar si hay
@@ -69,6 +87,7 @@ export const recommendationLimiter = rateLimit({
 // alguien lance miles de intentos en paralelo contra un email concreto.
 
 export const authLimiter = rateLimit({
+  store: authStore,
   windowMs: 15 * MINUTO,
   limit: 10,
 
