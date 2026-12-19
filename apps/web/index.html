@@ -4,7 +4,32 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CineIA</title>
+
+    <!-- preconnect abre la conexion con Google Fonts antes de que el navegador
+         sepa que la necesita. Ahorra el ida y vuelta de DNS y TLS, que en una
+         conexion lenta son cientos de milisegundos de texto invisible. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- display=swap pinta el texto con la fuente de respaldo mientras llega la
+         definitiva, en vez de dejar un hueco en blanco. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <title>CineIA — recomendaciones de cine con IA</title>
+    <meta
+      name="description"
+      content="Describe con tus palabras lo que te apetece ver y CineIA te propone peliculas, con el motivo de cada una."
+    />
+    <!-- Evita el destello blanco antes de que cargue el CSS: la app es oscura
+         siempre, asi que el fondo se declara ya en el documento. -->
+    <style>
+      html,
+      body {
+        background: #07070a;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

@@ -1,113 +1,109 @@
+/* Estilos globales y sistema de diseño de CineIA.
+ *
+ * Tailwind 4 se configura AQUI, en CSS, no en un tailwind.config.js. Esa es la
+ * diferencia principal con la version 3: el bloque @theme define tokens que
+ * Tailwind convierte en utilidades automaticamente. Declarar --color-amarillo
+ * genera bg-amarillo, text-amarillo, border-amarillo y las demas, sin escribir
+ * nada mas.
+ */
+
 @import "tailwindcss";
 
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@theme {
+  /* --- Fondos -------------------------------------------------------------
+   * CineIA es una app oscura a proposito y en un solo tema: se ve cine a
+   * oscuras. No hay version clara, asi que no hay tokens que cambien.
+   *
+   * El negro es casi puro, con una pizca de azul para que no sea un #000000
+   * plano: el negro absoluto sobre pantallas OLED crea bordes demasiado duros
+   * contra los carteles.
+   */
+  --color-sala: #07070A; /* el fondo de todo */
+  --color-butaca: #101017; /* tarjetas y superficies elevadas */
+  --color-palco: #181822; /* superficies sobre superficies */
+  --color-linea: #26262F; /* bordes y separadores */
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  /* --- Amarillo de marquesina ---------------------------------------------
+   * El color de los rotulos luminosos de cine. Es el UNICO color que indica
+   * "esto se puede tocar": botones, enlaces y el foco del teclado.
+   *
+   * Importante: no se usa para texto largo. El amarillo saturado sobre negro
+   * vibra y cansa la vista en parrafos, asi que las sinopsis y los motivos de
+   * la IA van en crema.
+   */
+  --color-marquesina: #F5C518;
+  --color-marquesina-apagada: #8A6E0E; /* para estados desactivados */
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* --- Texto --------------------------------------------------------------
+   * Crema y no blanco puro: el blanco a tope sobre negro produce un halo que
+   * hace el texto mas dificil de leer.
+   */
+  --color-proyeccion: #EDE8DE; /* texto principal */
+  --color-tenue: #9A9AA8; /* texto secundario, datos */
+  --color-apagado: #5C5C6B; /* texto deshabilitado */
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  /* --- Estado -------------------------------------------------------------
+   * Marcan informacion, NUNCA hacen de boton. Si compitieran con el amarillo,
+   * el amarillo dejaria de significar "esto se toca".
+   */
+  --color-vista: #5BC8C4; /* ya vista */
+  --color-favorita: #E0697A; /* favorita */
+  --color-error: #E0697A;
+
+  /* --- Tipografias --------------------------------------------------------
+   * Fraunces para titulos: una serif con caracter, de cartel antiguo.
+   * Hanken Grotesk para leer: neutra sin ser anodina, aguanta cuerpos
+   * pequenos sobre fondo oscuro.
+   * JetBrains Mono para cifras: al ser de ancho fijo, los anos y las notas
+   * quedan alineados de una tarjeta a otra.
+   */
+  --font-titulo: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-texto: "Hanken Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-dato: "JetBrains Mono", ui-monospace, Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+/* Las fuentes se cargan desde Google Fonts en index.html, no con @import:
+ * un @import dentro del CSS bloquea el renderizado hasta que la hoja remota
+ * responde. */
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+html {
+  background: var(--color-sala);
+  color-scheme: dark;
 }
 
 body {
   margin: 0;
+  min-height: 100dvh;
+  background: var(--color-sala);
+  color: var(--color-proyeccion);
+  font-family: var(--font-texto);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+/* FOCO VISIBLE.
+ *
+ * Quitar el contorno del foco es de los errores de accesibilidad mas comunes.
+ * Quien navega con teclado (por costumbre o por necesidad) se queda sin saber
+ * donde esta. Aqui no se quita: se le da el amarillo de la marca, que ademas
+ * se ve perfectamente sobre el negro.
+ *
+ * :focus-visible y no :focus, para que no aparezca al hacer clic con el raton.
+ */
+:focus-visible {
+  outline: 2px solid var(--color-marquesina);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+/* Respeta a quien pidio menos animacion en su sistema. El spinner y el
+ * esqueleto son los dos sitios donde hay movimiento constante. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
 }
