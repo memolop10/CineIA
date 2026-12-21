@@ -178,6 +178,95 @@ describe('cuando algo falla', () => {
   })
 })
 
+describe('GET /api/recommendations/:id', () => {
+  // Este endpoint existe para que volver atrás desde una ficha no repita la
+  // llamada a Gemini. Antes de él, cada vuelta atrás generaba una
+  // recomendación nueva: se vio en los datos, la misma petición guardada tres
+  // veces en 27 segundos.
+
+  async function crearAnonima() {
+    const res = await request(app).post('/api/recommendations').send({ prompt: 'algo' })
+    return res.body.id as string
+  }
+
+  it('devuelve una recomendación anónima a cualquiera', async () => {
+    const id = await crearAnonima()
+
+    const res = await request(app).get(`/api/recommendations/${id}`)
+
+    expect(res.status).toBe(200)
+    expect(res.body.items).toHaveLength(2)
+    // Lo que de verdad importa: no se volvió a llamar a la IA.
+    expect(suggestMovies).toHaveBeenCalledOnce()
+  })
+
+  it('devuelve los items en orden y con sus películas', async () => {
+    const id = await crearAnonima()
+
+    const res = await request(app).get(`/api/recommendations/${id}`)
+
+    expect(res.body.items.map((i: { position: number }) => i.position)).toEqual([1, 2])
+    expect(res.body.items[0].movie).not.toBeNull()
+    expect(res.body.items[0].reason).toBe('motivo 1')
+  })
+
+  it('NO expone el userId', async () => {
+    const id = await crearAnonima()
+
+    const res = await request(app).get(`/api/recommendations/${id}`)
+
+    // Es información interna: al front no le sirve de nada.
+    expect(res.body).not.toHaveProperty('userId')
+  })
+
+  it('su dueño puede verla', async () => {
+    const cookie = await crearSesion('ana@test.com')
+    const creada = await request(app)
+      .post('/api/recommendations')
+      .set('Cookie', cookie)
+      .send({ prompt: 'algo' })
+
+    const res = await request(app)
+      .get(`/api/recommendations/${creada.body.id}`)
+      .set('Cookie', cookie)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('OTRO usuario no puede ver la de alguien', async () => {
+    const cookieAna = await crearSesion('ana@test.com')
+    const creada = await request(app)
+      .post('/api/recommendations')
+      .set('Cookie', cookieAna)
+      .send({ prompt: 'algo de ana' })
+
+    const cookieBeto = await crearSesion('beto@test.com')
+    const res = await request(app)
+      .get(`/api/recommendations/${creada.body.id}`)
+      .set('Cookie', cookieBeto)
+
+    // 404 y no 403: un 403 confirmaría que ese id existe.
+    expect(res.status).toBe(404)
+  })
+
+  it('sin sesión tampoco se ve la de un usuario registrado', async () => {
+    const cookie = await crearSesion('ana@test.com')
+    const creada = await request(app)
+      .post('/api/recommendations')
+      .set('Cookie', cookie)
+      .send({ prompt: 'algo' })
+
+    const res = await request(app).get(`/api/recommendations/${creada.body.id}`)
+
+    expect(res.status).toBe(404)
+  })
+
+  it('responde 404 con un id que no existe', async () => {
+    const res = await request(app).get('/api/recommendations/cmxinventadototalmente')
+    expect(res.status).toBe(404)
+  })
+})
+
 describe('GET /api/recommendations (historial)', () => {
   it('exige sesion', async () => {
     const res = await request(app).get('/api/recommendations')

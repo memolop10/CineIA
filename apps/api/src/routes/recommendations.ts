@@ -110,6 +110,90 @@ recommendationsRouter.post('/', optionalAuth, recommendationLimiter, async (req,
   }
 })
 
+// --- GET /api/recommendations/:id --------------------------------------------
+//
+// Recupera una recomendacion ya generada.
+//
+// Por que hacia falta: sin esto, el front no tenia forma de volver a unos
+// resultados. Entrar en la ficha de una pelicula y pulsar atras repetia la
+// llamada a Gemini entera, con su espera de quince segundos, su fila nueva en
+// la base de datos y su descuento del cupo. Se vio en los datos: la misma
+// peticion guardada tres veces en 27 segundos.
+//
+// Con esto, cada recomendacion tiene URL propia. Ademas de arreglar el volver
+// atras, hace que recargar con F5 ya no pierda los resultados.
+//
+// IMPORTANTE: va ANTES que el GET '/' de abajo no por necesidad de Express
+// (son rutas distintas y no chocan), sino porque leerlas en este orden cuenta
+// mejor la historia: primero una, luego la lista.
+
+recommendationsRouter.get('/:id', optionalAuth, async (req, res) => {
+  // Express 5 tipa los parametros como string | string[], porque una ruta
+  // puede capturar varios segmentos. Se valida con zod como todo lo demas que
+  // entra por la URL, y de paso queda con el tipo correcto.
+  const idParsed = z.string().min(1).max(50).safeParse(req.params.id)
+  if (!idParsed.success) {
+    return res.status(400).json({ error: 'El id no es válido' })
+  }
+
+  try {
+    const recomendacion = await prisma.recommendation.findUnique({
+      where: { id: idParsed.data },
+      select: {
+        id: true,
+        prompt: true,
+        model: true,
+        createdAt: true,
+        userId: true,
+        items: {
+          orderBy: { position: 'asc' },
+          select: { position: true, tmdbId: true, reason: true },
+        },
+      },
+    })
+
+    // QUIEN PUEDE VERLA.
+    //
+    // Las anonimas (userId null) las ve cualquiera que tenga el enlace: no
+    // tienen dueno, y el id es un cuid imposible de adivinar.
+    //
+    // Las de un usuario registrado, solo ese usuario. Si algun dia quieres que
+    // se puedan compartir, es quitar esta comprobacion, pero entonces el enlace
+    // expondria tambien lo que esa persona escribio, que puede ser personal
+    // ("peliculas para superar una ruptura").
+    const esAjena =
+      recomendacion?.userId !== null && recomendacion?.userId !== req.userId
+
+    // 404 y no 403 cuando es de otro: un 403 confirmaria que ese id existe.
+    // El 404 no distingue entre "no existe" y "no es tuya".
+    if (!recomendacion || esAjena) {
+      return res.status(404).json({ error: 'Esa recomendación no existe' })
+    }
+
+    const peliculas = await getMoviesCached(recomendacion.items.map((i) => i.tmdbId))
+
+    // Los campos se nombran uno a uno en vez de esparcir el objeto entero.
+    // Asi userId se queda fuera por construccion: es informacion interna, y
+    // esparcir y luego quitar deja la puerta abierta a que un campo nuevo del
+    // modelo se cuele en la respuesta sin que nadie lo decida.
+    return res.json({
+      id: recomendacion.id,
+      prompt: recomendacion.prompt,
+      model: recomendacion.model,
+      createdAt: recomendacion.createdAt,
+      items: recomendacion.items.map((item) => ({
+        position: item.position,
+        tmdbId: item.tmdbId,
+        reason: item.reason,
+        movie: peliculas.get(item.tmdbId) ?? null,
+      })),
+    })
+  } catch (err) {
+    console.error('[recommendations] error al leer una:', err)
+    return res.status(500).json({ error: 'Error interno del servidor' })
+  }
+})
+
 // --- GET /api/recommendations ------------------------------------------------
 //
 // El historial del usuario. requireAuth va en ESTA ruta y no en el router,

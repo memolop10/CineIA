@@ -7,7 +7,7 @@
 // Por eso el motivo tiene mas peso visual que la sinopsis, lleva la barra
 // amarilla al lado, y no se recorta con puntos suspensivos aunque sea largo.
 
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Poster } from './Poster'
 import { Button } from '../ui/Button'
 import type { RecommendationItem } from '../../types'
@@ -19,6 +19,11 @@ type Props = {
 }
 
 export function RecommendationCard({ item, onSave }: Props) {
+  // De donde se viene, para que la ficha pueda ofrecer "volver a las
+  // recomendaciones" en vez de dejar a la persona sin salida.
+  const { pathname } = useLocation()
+  const volverA = pathname.startsWith('/recomendacion/') ? pathname : undefined
+
   const { movie, reason, position } = item
 
   // La pelicula puede venir a null si ni la cache ni TMDB la pudieron dar. En
@@ -28,7 +33,11 @@ export function RecommendationCard({ item, onSave }: Props) {
 
   return (
     <article className="flex gap-4 rounded-xl border border-linea bg-butaca p-4">
-      <Link to={`/pelicula/${movie.id}`} className="w-20 shrink-0 sm:w-24">
+      <Link
+        to={`/pelicula/${movie.id}`}
+        state={{ volverA }}
+        className="w-20 shrink-0 sm:w-24"
+      >
         <Poster src={movie.posterUrl} title={movie.title} />
       </Link>
 
@@ -41,6 +50,7 @@ export function RecommendationCard({ item, onSave }: Props) {
           </span>
           <Link
             to={`/pelicula/${movie.id}`}
+            state={{ volverA }}
             className="font-titulo text-lg leading-tight text-proyeccion hover:text-marquesina"
           >
             {movie.title}
@@ -66,7 +76,7 @@ export function RecommendationCard({ item, onSave }: Props) {
           <Button variant="marquesina" size="sm" onClick={onSave}>
             Guardar
           </Button>
-          <Link to={`/pelicula/${movie.id}`}>
+          <Link to={`/pelicula/${movie.id}`} state={{ volverA }}>
             <Button variant="contorno" size="sm">
               Ver ficha
             </Button>

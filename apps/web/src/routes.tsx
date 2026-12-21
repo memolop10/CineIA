@@ -30,7 +30,13 @@ export const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { index: true, element: <HomePage /> },
+      // Dos entradas para la misma página, a propósito:
+      //   sin id -> genera una nueva con el prompt del estado de navegación
+      //   con id -> lee una ya guardada de la base de datos
+      // La segunda es la que hace que volver atrás desde una ficha no repita
+      // la llamada a la IA, y que recargar con F5 no pierda los resultados.
       { path: 'recomendacion', element: <RecommendationPage /> },
+      { path: 'recomendacion/:id', element: <RecommendationPage /> },
       { path: 'buscar', element: <SearchPage /> },
       { path: 'pelicula/:id', element: <MoviePage /> },
       { path: 'mi-lista', element: <WatchlistPage /> },

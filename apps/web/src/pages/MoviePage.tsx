@@ -8,7 +8,7 @@
 // la persona a otra página a registrarse, las películas que acaba de esperar
 // quince segundos desaparecerían para siempre.
 
-import { useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { AuthPanel } from '../components/auth/AuthPanel'
 import { Poster } from '../components/movies/Poster'
 import { Button } from '../components/ui/Button'
@@ -19,10 +19,35 @@ export function MoviePage() {
   // El id de la URL. Todavía no se usa para pedir nada: la película sale del
   // fixture. Se lee ya para que la firma no cambie al conectar los datos.
   const { id } = useParams<{ id: string }>()
+  const { state } = useLocation()
   const pelicula = MATRIX
+
+  // La tarjeta de recomendación pasa aquí de dónde se venía. Sirve para
+  // ofrecer la vuelta explícita en vez de confiar solo en el botón del
+  // navegador, que mucha gente no usa en móvil.
+  //
+  // Se comprueba que empiece por /recomendacion/: el estado de navegación lo
+  // puede falsear cualquiera con history.pushState, y sin esto sería un
+  // redirector abierto a donde quisiera.
+  const volverA =
+    typeof state === 'object' &&
+    state !== null &&
+    'volverA' in state &&
+    typeof (state as { volverA: unknown }).volverA === 'string' &&
+    (state as { volverA: string }).volverA.startsWith('/recomendacion/')
+      ? (state as { volverA: string }).volverA
+      : null
 
   return (
     <div className="flex flex-col gap-10">
+      {volverA && (
+        <Link
+          to={volverA}
+          className="-mb-6 self-start text-sm text-tenue hover:text-marquesina"
+        >
+          ← Volver a tus recomendaciones
+        </Link>
+      )}
       <article className="flex flex-col gap-6 sm:flex-row">
         <div className="w-36 shrink-0 sm:w-44">
           <Poster src={pelicula.posterUrl} title={pelicula.title} />

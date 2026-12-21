@@ -19,6 +19,16 @@ export function pedirRecomendacion(prompt: string, signal?: AbortSignal) {
   })
 }
 
+/**
+ * Recupera una recomendación ya generada, por su id.
+ *
+ * Es lo que hace que volver atrás desde una ficha no repita la llamada a la
+ * IA: los resultados se leen de la base de datos en vez de generarse otra vez.
+ */
+export function getRecomendacion(id: string, signal?: AbortSignal) {
+  return api<Recommendation>(`/recommendations/${id}`, { signal })
+}
+
 /** El historial del usuario. Requiere sesión. */
 export function getHistorial(signal?: AbortSignal) {
   return api<{ recommendations: Recommendation[] }>('/recommendations', { signal })
