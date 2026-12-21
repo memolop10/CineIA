@@ -17,5 +17,17 @@
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Los tests y sus ayudantes NO se compilan a dist.
+  //
+  // Dos motivos. Uno: el build de produccion no tiene por que llevar tests ni
+  // la libreria de mocks dentro. Dos, y mas sutil: Vitest busca archivos .test
+  // por todo el proyecto, asi que al compilarlos encontraba DOS copias de cada
+  // uno (src/*.test.ts y dist/*.test.js) y ejecutaba la tanda por duplicado.
+  // Las copias de dist fallaban, con errores que no correspondian a nada del
+  // codigo fuente.
+  //
+  // Los tests se siguen comprobando de tipos: vitest los ejecuta con tsx, que
+  // los compila al vuelo.
+  "exclude": ["src/**/*.test.ts", "src/test"]
 }

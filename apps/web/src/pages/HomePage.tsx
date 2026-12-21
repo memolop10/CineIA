@@ -6,13 +6,18 @@
 // lo más grande y casi lo único.
 //
 // Las películas populares de abajo no son relleno: son lo que llena la
-// pantalla mientras la persona decide qué escribir.
+// pantalla mientras la persona decide qué escribir. Y ahora vienen de
+// /api/movies/popular de verdad.
 
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { getPopular } from '../api/movies'
 import { MovieCard } from '../components/movies/MovieCard'
 import { MovieGrid } from '../components/movies/MovieGrid'
 import { Button } from '../components/ui/Button'
 import { Chip } from '../components/ui/Chip'
-import { POPULARES } from '../fixtures/peliculas'
+import { Skeleton } from '../components/ui/Skeleton'
+import { useFetch } from '../hooks/useFetch'
 
 // Enseñan que se puede pedir CUALQUIER cosa, que es justo lo que nadie adivina
 // solo. Sin ejemplos, la gente escribe "acción" y se lleva la decepción de un
@@ -24,12 +29,30 @@ const EJEMPLOS = [
   'algo corto, no tengo tiempo',
 ]
 
-// Las que le quedan a quien no ha entrado. Vendrá de la cabecera RateLimit que
-// la API ya envía.
-const RESTANTES = 5
-const TOTAL_ANONIMO = 5
+// El mismo máximo que valida la API. Repetirlo aquí no es duplicar por gusto:
+// avisa antes de gastar una petición que el servidor va a rechazar igual.
+const MAX_PROMPT = 500
 
 export function HomePage() {
+  const navegar = useNavigate()
+  const [peticion, setPeticion] = useState('')
+
+  // La lista de populares no depende de nada, así que el array de dependencias
+  // va vacío: se pide una vez al abrir la página.
+  const { datos, cargando, error } = useFetch((signal) => getPopular(1, signal), [])
+
+  // min(3) en el backend; aquí se usa para desactivar el botón en vez de dejar
+  // que la persona lo pulse y reciba un 400.
+  const puedePedir = peticion.trim().length >= 3
+
+  function pedir() {
+    if (!puedePedir) return
+    // Se pasa en el estado de navegación y no en la URL: una petición de 500
+    // caracteres dentro de un query string es ilegible y acabaría en los logs
+    // del servidor.
+    navegar('/recomendacion', { state: { prompt: peticion.trim() } })
+  }
+
   return (
     <div className="flex flex-col gap-12">
       <section className="flex flex-col gap-5 pt-6">
@@ -46,7 +69,17 @@ export function HomePage() {
               input las recorta visualmente a una sola. */}
           <textarea
             rows={2}
-            maxLength={500}
+            maxLength={MAX_PROMPT}
+            value={peticion}
+            onChange={(e) => setPeticion(e.target.value)}
+            // Enter envía; Shift+Enter hace salto de línea. Es lo que espera
+            // cualquiera que haya usado un chat.
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                pedir()
+              }
+            }}
             placeholder="algo como Interstellar pero de menos de dos horas"
             aria-label="Describe lo que te apetece ver"
             className="resize-none bg-transparent text-lg text-proyeccion placeholder:text-apagado focus:outline-none"
@@ -54,41 +87,54 @@ export function HomePage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
               {EJEMPLOS.map((e) => (
-                <Chip key={e}>{e}</Chip>
+                // Pulsar un ejemplo lo escribe en la caja. Es más rápido que
+                // copiarlo a mano y enseña el tipo de petición que funciona.
+                <button key={e} type="button" onClick={() => setPeticion(e)}>
+                  <Chip>{e}</Chip>
+                </button>
               ))}
             </div>
-            <Button variant="marquesina">Recomiéndame</Button>
+            <Button variant="marquesina" onClick={pedir} disabled={!puedePedir}>
+              Recomiéndame
+            </Button>
           </div>
         </div>
-
-        {/* EL LÍMITE, VISIBLE ANTES DE CHOCAR.
-            Si la persona se entera al recibir un error, la app parece rota. Si
-            lo ve venir, es una regla del juego. Discreto a propósito: cinco
-            rayitas que se apagan, sin cuenta atrás ni avisos en rojo. */}
-        <p className="flex items-center gap-2 font-dato text-xs text-tenue">
-          <span className="flex gap-1" aria-hidden="true">
-            {Array.from({ length: TOTAL_ANONIMO }, (_, i) => (
-              <span
-                key={i}
-                className={`block h-[3px] w-3.5 rounded-sm ${
-                  i < RESTANTES ? 'bg-vista' : 'bg-linea'
-                }`}
-              />
-            ))}
-          </span>
-          {RESTANTES} recomendaciones disponibles
-        </p>
       </section>
 
       <section className="flex flex-col gap-4">
         <h2 className="font-dato text-xs tracking-widest text-tenue uppercase">
           O mira qué ve la gente ahora
         </h2>
-        <MovieGrid>
-          {POPULARES.map((m) => (
-            <MovieCard key={m.id} movie={m} />
-          ))}
-        </MovieGrid>
+
+        {cargando && (
+          // Esqueletos con la forma de los carteles, para que la rejilla no dé
+          // un salto cuando lleguen.
+          <MovieGrid>
+            {Array.from({ length: 12 }, (_, i) => (
+              <div key={i} className="flex flex-col gap-2">
+                <Skeleton className="aspect-[2/3] w-full" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+            ))}
+          </MovieGrid>
+        )}
+
+        {error && (
+          // Un fallo aquí NO debe impedir pedir recomendaciones: la caja de
+          // arriba sigue funcionando. Por eso el mensaje es discreto y no un
+          // error a pantalla completa.
+          <p className="rounded-xl border border-linea bg-butaca p-4 text-sm text-tenue">
+            No se pudieron cargar las películas populares. {error.message}
+          </p>
+        )}
+
+        {datos && (
+          <MovieGrid>
+            {datos.results.map((m) => (
+              <MovieCard key={m.id} movie={m} />
+            ))}
+          </MovieGrid>
+        )}
       </section>
     </div>
   )

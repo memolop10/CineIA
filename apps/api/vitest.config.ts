@@ -5,6 +5,10 @@ export default defineConfig({
     // Node, no navegador: aqui se prueba una API.
     environment: 'node',
 
+    // Nunca mirar dentro de dist. Es el cinturon por si algun dia vuelve a
+    // colarse un .test compilado ahi: ejecutarlo duplicaria la tanda entera.
+    exclude: ['**/node_modules/**', '**/dist/**'],
+
     // Prepara el esquema de la base de test una sola vez.
     globalSetup: ['./src/test/globalSetup.ts'],
     // Apunta la conexion a la base de test y limpia las tablas antes de cada
