@@ -103,7 +103,7 @@ const suggestionsSchema = z.object({
         reason: z.string().min(1),
       }),
     )
-    .min(1, 'La IA no devolvio ninguna pelicula'),
+    .min(1, 'La IA no devolvió ninguna película'),
 })
 
 // --- Instruccion del sistema -------------------------------------------------
@@ -184,7 +184,7 @@ export async function suggestMovies(prompt: string, count = DEFAULT_COUNT): Prom
       })
 
       if (!res.text) {
-        throw new GeminiError('La IA devolvio una respuesta vacia', 502)
+        throw new GeminiError('La IA devolvió una respuesta vacía', 502)
       }
 
       // JSON.parse puede fallar si la respuesta viene cortada (por ejemplo si
@@ -193,13 +193,13 @@ export async function suggestMovies(prompt: string, count = DEFAULT_COUNT): Prom
       try {
         crudo = JSON.parse(res.text)
       } catch {
-        throw new GeminiError('La IA devolvio un JSON mal formado', 502)
+        throw new GeminiError('La IA devolvió un JSON mal formado', 502)
       }
 
       const parsed = suggestionsSchema.safeParse(crudo)
       if (!parsed.success) {
         console.error('[gemini] forma inesperada:', parsed.error.issues)
-        throw new GeminiError('La IA devolvio datos con una forma inesperada', 502)
+        throw new GeminiError('La IA devolvió datos con una forma inesperada', 502)
       }
 
       return parsed.data.movies
@@ -221,12 +221,12 @@ export async function suggestMovies(prompt: string, count = DEFAULT_COUNT): Prom
 
   const status = statusOf(lastError)
   if (status === 503 || status === 429) {
-    throw new GeminiError('La IA esta saturada ahora mismo, intentalo en un momento', 503)
+    throw new GeminiError('La IA está saturada ahora mismo, inténtalo en un momento', 503)
   }
   if (status === 400) {
-    throw new GeminiError('La IA rechazo la peticion', 400)
+    throw new GeminiError('La IA rechazó la petición', 400)
   }
 
   console.error('[gemini] error inesperado:', lastError)
-  throw new GeminiError('No se pudo generar la recomendacion', 502)
+  throw new GeminiError('No se pudo generar la recomendación', 502)
 }

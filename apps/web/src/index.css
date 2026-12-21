@@ -96,6 +96,29 @@ body {
   border-radius: 3px;
 }
 
+/* EL CARRETE QUE GIRA.
+ *
+ * Los keyframes viven aqui y no dentro del componente a proposito: si fueran
+ * una etiqueta <style> dentro de FilmReel, el navegador insertaria una copia
+ * por cada carrete que haya en pantalla.
+ *
+ * Gira en vez de llenarse porque no sabemos cuanto va a tardar la IA. Una
+ * barra de progreso prometeria un final que no podemos calcular, y quedarse
+ * clavada al 90% es peor que no tener barra.
+ */
+@keyframes girar-carrete {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.carrete {
+  animation: girar-carrete 2.4s linear infinite;
+  /* El origen por defecto ya es el centro, pero declararlo evita sorpresas si
+   * alguien le pone un padding al SVG mas adelante. */
+  transform-origin: 50% 50%;
+}
+
 /* Respeta a quien pidio menos animacion en su sistema. El spinner y el
  * esqueleto son los dos sitios donde hay movimiento constante. */
 @media (prefers-reduced-motion: reduce) {

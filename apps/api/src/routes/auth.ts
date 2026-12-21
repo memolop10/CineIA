@@ -27,18 +27,18 @@ const credentialsSchema = z.object({
     // sin esto "Ana@x.com" y "ana@x.com" serian dos cuentas distintas y la
     // segunda podria registrarse pese a existir ya la primera.
     .toLowerCase()
-    .email('El email no tiene un formato valido')
+    .email('El email no tiene un formato válido')
     .max(254, 'El email es demasiado largo'),
   password: z
-    .string({ error: 'Falta la contrasena' })
+    .string({ error: 'Falta la contraseña' })
     // 8 es el minimo razonable. Mas importante que la longitud seria comprobar
     // la contrasena contra una lista de filtradas (Have I Been Pwned), pero eso
     // es para mas adelante.
-    .min(8, 'La contrasena debe tener al menos 8 caracteres')
+    .min(8, 'La contraseña debe tener al menos 8 caracteres')
     // Se valida en BYTES, no en caracteres, porque es el limite real de bcrypt
     // y los acentos ocupan 2 bytes. Por eso un refine y no .max().
     .refine((p) => !passwordTooLong(p), {
-      error: `La contrasena no puede superar los ${MAX_PASSWORD_BYTES} bytes`,
+      error: `La contraseña no puede superar los ${MAX_PASSWORD_BYTES} bytes`,
     }),
 })
 
@@ -133,7 +133,7 @@ authRouter.post('/login', authLimiter, async (req, res) => {
   if (!parsed.success) {
     // Mensaje generico tambien aqui: decir "el email no tiene formato valido"
     // esta bien, pero no damos pistas sobre la contrasena.
-    return res.status(400).json({ error: 'Email o contrasena no validos' })
+    return res.status(400).json({ error: 'Email o contraseña no válidos' })
   }
 
   const { email, password } = parsed.data
@@ -154,11 +154,11 @@ authRouter.post('/login', authLimiter, async (req, res) => {
       // EXACTAMENTE el mismo mensaje y codigo que si la contrasena fuera
       // incorrecta. Cualquier diferencia convierte el login en un detector de
       // emails registrados.
-      return res.status(401).json({ error: 'Email o contrasena incorrectos' })
+      return res.status(401).json({ error: 'Email o contraseña incorrectos' })
     }
 
     if (!(await verifyPassword(password, user.passwordHash))) {
-      return res.status(401).json({ error: 'Email o contrasena incorrectos' })
+      return res.status(401).json({ error: 'Email o contraseña incorrectos' })
     }
 
     startSession(res, user.id)
@@ -202,7 +202,7 @@ authRouter.get('/me', requireAuth, async (req, res) => {
       // Token con firma valida pero cuyo usuario ya no existe: cuenta borrada
       // mientras la sesion seguia abierta. La cookie sobra, se retira.
       res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined })
-      return res.status(401).json({ error: 'Necesitas iniciar sesion' })
+      return res.status(401).json({ error: 'Necesitas iniciar sesión' })
     }
 
     return res.json(user)

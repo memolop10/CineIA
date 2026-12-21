@@ -10,7 +10,7 @@
 // /api/movies/popular de verdad.
 
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { getPopular } from '../api/movies'
 import { MovieCard } from '../components/movies/MovieCard'
 import { MovieGrid } from '../components/movies/MovieGrid'
@@ -35,7 +35,18 @@ const MAX_PROMPT = 500
 
 export function HomePage() {
   const navegar = useNavigate()
-  const [peticion, setPeticion] = useState('')
+  const { state } = useLocation()
+
+  // Si se llega desde «Cambiar petición» o «Probar otra vez», el texto vuelve
+  // ya escrito. Tener que teclear otra vez una petición de dos líneas, después
+  // de haber esperado quince segundos, es justo lo que hace que alguien se
+  // vaya.
+  const promptPrevio =
+    typeof state === 'object' && state !== null && 'prompt' in state
+      ? String((state as { prompt: unknown }).prompt)
+      : ''
+
+  const [peticion, setPeticion] = useState(promptPrevio)
 
   // La lista de populares no depende de nada, así que el array de dependencias
   // va vacío: se pide una vez al abrir la página.

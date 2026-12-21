@@ -52,7 +52,7 @@ watchlistRouter.get('/', async (req, res) => {
   if (filtro !== undefined) {
     const parsed = statusSchema.safeParse(filtro)
     if (!parsed.success) {
-      return res.status(400).json({ error: 'El filtro status no es valido' })
+      return res.status(400).json({ error: 'El filtro status no es válido' })
     }
     status = parsed.data
   }
@@ -94,7 +94,7 @@ watchlistRouter.get('/', async (req, res) => {
 watchlistRouter.get('/:tmdbId', async (req, res) => {
   const parsed = tmdbIdSchema.safeParse(req.params.tmdbId)
   if (!parsed.success) {
-    return res.status(400).json({ error: 'El id de la pelicula debe ser un numero' })
+    return res.status(400).json({ error: 'El id de la película debe ser un número' })
   }
 
   try {
@@ -105,7 +105,7 @@ watchlistRouter.get('/:tmdbId', async (req, res) => {
 
     // 404 y no un 200 con null: "no esta en tu lista" es la ausencia del
     // recurso, y el front puede distinguirlo con el codigo sin mirar el cuerpo.
-    if (!item) return res.status(404).json({ error: 'No esta en tu lista' })
+    if (!item) return res.status(404).json({ error: 'No está en tu lista' })
 
     return res.json(item)
   } catch (err) {
@@ -123,12 +123,12 @@ watchlistRouter.get('/:tmdbId', async (req, res) => {
 watchlistRouter.put('/:tmdbId', async (req, res) => {
   const idParsed = tmdbIdSchema.safeParse(req.params.tmdbId)
   if (!idParsed.success) {
-    return res.status(400).json({ error: 'El id de la pelicula debe ser un numero' })
+    return res.status(400).json({ error: 'El id de la película debe ser un número' })
   }
 
   const bodyParsed = bodySchema.safeParse(req.body ?? {})
   if (!bodyParsed.success) {
-    return res.status(400).json({ error: 'El estado no es valido' })
+    return res.status(400).json({ error: 'El estado no es válido' })
   }
 
   const tmdbId = idParsed.data
@@ -162,7 +162,7 @@ watchlistRouter.put('/:tmdbId', async (req, res) => {
       // El 404 de TMDB se reescribe con un mensaje que explica el contexto:
       // "no existe" a secas no dice por que se rechaza el guardado.
       if (err.status === 404) {
-        return res.status(404).json({ error: 'Esa pelicula no existe en TMDB' })
+        return res.status(404).json({ error: 'Esa película no existe en TMDB' })
       }
       if (err.status >= 500) console.error('[watchlist/tmdb]', err.message)
       return res.status(err.status).json({ error: err.message })
@@ -177,7 +177,7 @@ watchlistRouter.put('/:tmdbId', async (req, res) => {
 watchlistRouter.delete('/:tmdbId', async (req, res) => {
   const parsed = tmdbIdSchema.safeParse(req.params.tmdbId)
   if (!parsed.success) {
-    return res.status(400).json({ error: 'El id de la pelicula debe ser un numero' })
+    return res.status(400).json({ error: 'El id de la película debe ser un número' })
   }
 
   try {
@@ -193,7 +193,7 @@ watchlistRouter.delete('/:tmdbId', async (req, res) => {
     })
 
     if (count === 0) {
-      return res.status(404).json({ error: 'No esta en tu lista' })
+      return res.status(404).json({ error: 'No está en tu lista' })
     }
 
     // 204 No Content: se hizo, y no hay nada que devolver.

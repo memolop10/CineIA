@@ -108,7 +108,7 @@ async function tmdbFetch<T>(path: string, params: Record<string, string> = {}): 
     // Un 404 o un 401 NO lanzan: fetch los considera respuestas validas.
     const reason =
       err instanceof Error && err.name === 'TimeoutError'
-        ? 'TMDB tardo demasiado en responder'
+        ? 'TMDB tardó demasiado en responder'
         : 'No se pudo conectar con TMDB'
     // 503: el problema es de un servicio del que dependemos, no del cliente.
     throw new TmdbError(reason, 503)
@@ -120,17 +120,17 @@ async function tmdbFetch<T>(path: string, params: Record<string, string> = {}): 
     // es un 500 (fallo nuestro), nunca un 401, que le haria pensar que es el
     // quien debe iniciar sesion.
     if (response.status === 401) {
-      throw new TmdbError('Token de TMDB invalido o revocado', 500)
+      throw new TmdbError('Token de TMDB inválido o revocado', 500)
     }
     if (response.status === 404) {
-      throw new TmdbError('La pelicula no existe en TMDB', 404)
+      throw new TmdbError('La película no existe en TMDB', 404)
     }
     if (response.status === 429) {
       // TMDB limita las peticiones por segundo. Se propaga tal cual para que
       // el cliente sepa que puede reintentar mas tarde.
-      throw new TmdbError('Limite de peticiones de TMDB alcanzado', 429)
+      throw new TmdbError('Límite de peticiones de TMDB alcanzado', 429)
     }
-    throw new TmdbError(`TMDB respondio ${response.status}`, 502)
+    throw new TmdbError(`TMDB respondió ${response.status}`, 502)
   }
 
   return (await response.json()) as T

@@ -75,7 +75,7 @@ export const recommendationLimiter = rateLimit({
     res.status(429).json({
       error: req.userId
         ? 'Has pedido muchas recomendaciones seguidas. Espera unos minutos.'
-        : 'Limite de recomendaciones alcanzado. Crea una cuenta gratis para pedir mas.',
+        : 'Límite de recomendaciones alcanzado. Crea una cuenta gratis para pedir más.',
     })
   },
 })

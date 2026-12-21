@@ -46,7 +46,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     //   403 Forbidden    -> "se quien eres, pero esto no es tuyo"
     // El front usa esta diferencia: con un 401 abre el formulario de login,
     // con un 403 muestra un mensaje de permisos.
-    return res.status(401).json({ error: 'Necesitas iniciar sesion' })
+    return res.status(401).json({ error: 'Necesitas iniciar sesión' })
   }
 
   req.userId = userId

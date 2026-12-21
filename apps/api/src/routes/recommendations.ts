@@ -26,11 +26,11 @@ const promptSchema = z.object({
   prompt: z
     .string({ error: 'Falta el campo prompt' })
     .trim()
-    .min(3, 'Describe un poco mas lo que te apetece ver')
+    .min(3, 'Describe un poco más lo que te apetece ver')
     // Un limite bajo a proposito. Lo que entra aqui se le manda a Gemini, y los
     // tokens de entrada se pagan: sin tope, alguien puede pegar un libro entero
     // en cada peticion y vaciar la cuota en minutos.
-    .max(500, 'La descripcion es demasiado larga'),
+    .max(500, 'La descripción es demasiado larga'),
 })
 
 // --- POST /api/recommendations -----------------------------------------------
@@ -63,7 +63,7 @@ recommendationsRouter.post('/', optionalAuth, recommendationLimiter, async (req,
       // y casi siempre significa que el prompt era muy extrano. No se guarda
       // nada: una recomendacion sin peliculas no le sirve a nadie.
       return res.status(502).json({
-        error: 'No se pudo encontrar ninguna de las peliculas sugeridas. Prueba a describirlo de otra forma.',
+        error: 'No se pudo encontrar ninguna de las películas sugeridas. Prueba a describirlo de otra forma.',
       })
     }
 

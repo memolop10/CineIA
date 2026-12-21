@@ -40,14 +40,14 @@ const searchSchema = z.object({
     // Sin el, zod suelta su texto por defecto en ingles ("Invalid input:
     // expected string, received undefined"), que delata la libreria que
     // usamos y no le dice nada util a quien consume la API.
-    .string({ error: 'Falta el parametro de busqueda (q)' })
+    .string({ error: 'Falta el parámetro de búsqueda (q)' })
     // Quita espacios de los extremos: " batman " y "batman" son la misma
     // busqueda y no tiene sentido mandar la primera a TMDB.
     .trim()
     // Una busqueda vacia devolveria resultados aleatorios o un error de TMDB.
-    .min(1, 'La busqueda no puede estar vacia')
+    .min(1, 'La búsqueda no puede estar vacía')
     // Nadie busca con 200 caracteres: el limite corta abusos baratos.
-    .max(200, 'La busqueda es demasiado larga'),
+    .max(200, 'La búsqueda es demasiado larga'),
   page: pageSchema,
 })
 
@@ -83,7 +83,7 @@ function sendError(res: Response, err: unknown) {
 moviesRouter.get('/popular', async (req, res) => {
   const parsed = pageSchema.safeParse(req.query.page ?? undefined)
   if (!parsed.success) {
-    return res.status(400).json({ error: 'El parametro page no es valido' })
+    return res.status(400).json({ error: 'El parámetro page no es válido' })
   }
 
   try {
@@ -117,7 +117,7 @@ moviesRouter.get('/:id', async (req, res) => {
     // 400 y no 404: "abc" no es un id que pueda existir ni dejar de existir,
     // esta mal formado. El 404 lo devuelve TMDB cuando el id es valido pero
     // no corresponde a ninguna pelicula.
-    return res.status(400).json({ error: 'El id de la pelicula debe ser un numero' })
+    return res.status(400).json({ error: 'El id de la película debe ser un número' })
   }
 
   try {
