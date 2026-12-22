@@ -25,7 +25,9 @@
     "db:migrate": "prisma migrate dev --config apps/api/prisma7.config.ts",
     "db:generate": "prisma generate --config apps/api/prisma7.config.ts",
     "db:seed": "tsx --env-file=apps/api/.env apps/api/prisma/seed.ts",
-    "test:api": "npm run test --workspace @cineia/api"
+    "test:api": "npm run test --workspace @cineia/api",
+    "test:web": "npm run test --workspace @cineia/web",
+    "test": "npm run test:api && npm run test:web"
   },
   "engines": {
     "node": ">=22"
