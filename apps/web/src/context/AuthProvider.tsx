@@ -29,19 +29,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let vigente = true
 
-    quienSoy()
-      .then((u) => {
+    // La función va dentro del efecto porque useEffect no puede ser async:
+    // devolvería una promesa donde React espera la función de limpieza.
+    async function comprobarSesion() {
+      try {
+        const u = await quienSoy()
         if (vigente) setUser(u)
-      })
-      .catch((err) => {
+      } catch (err) {
         // Un 401 aquí es lo NORMAL: significa que no hay sesión. No es un
         // error que haya que enseñar ni registrar en consola.
-        if (err instanceof ApiError && err.necesitaSesion) return
-        console.error('[auth] no se pudo comprobar la sesión:', err)
-      })
-      .finally(() => {
+        if (!(err instanceof ApiError && err.necesitaSesion)) {
+          console.error('[auth] no se pudo comprobar la sesión:', err)
+        }
+      } finally {
+        // En el finally para que se quite tanto si hay sesión como si no:
+        // en los dos casos ya SABEMOS la respuesta, que es lo que mide esta
+        // bandera.
         if (vigente) setCargando(false)
-      })
+      }
+    }
+
+    void comprobarSesion()
 
     // StrictMode monta y desmonta cada componente dos veces en desarrollo.
     // Sin esta bandera, la respuesta del montaje descartado escribiría estado

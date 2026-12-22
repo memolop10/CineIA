@@ -77,7 +77,18 @@ async function store(movie: MovieDetails): Promise<void> {
 // Si Postgres falla al escribir, el usuario recibe igual su pelicula; lo unico
 // que se pierde es el ahorro de la proxima vez.
 function storeInBackground(movie: MovieDetails): void {
-  store(movie).catch((err) => console.error('[cache] no se pudo guardar:', err))
+  // Se lanza sin esperar, a proposito: quien llamo ya tiene su pelicula y no
+  // debe quedarse esperando a que Postgres confirme la escritura.
+  //
+  // El void delante deja claro que la promesa se ignora queriendo, y no que
+  // alguien se olvido de un await.
+  void (async () => {
+    try {
+      await store(movie)
+    } catch (err) {
+      console.error('[cache] no se pudo guardar:', err)
+    }
+  })()
 }
 
 // --- Una pelicula ------------------------------------------------------------

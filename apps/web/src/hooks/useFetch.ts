@@ -61,9 +61,13 @@ export function useFetch<T>(
     // oxlint-disable-next-line react/set-state-in-effect
     setEstado((s) => ({ ...s, cargando: true, error: null }))
 
-    pedir(controlador.signal)
-      .then((datos) => setEstado({ datos, cargando: false, error: null }))
-      .catch((err) => {
+    // La función va dentro del efecto porque useEffect no puede ser async:
+    // devolvería una promesa donde React espera la función de limpieza.
+    async function leer() {
+      try {
+        const datos = await pedir(controlador.signal)
+        setEstado({ datos, cargando: false, error: null })
+      } catch (err) {
         // Si se canceló, el componente ya no está o la petición quedó
         // obsoleta: escribir el estado aquí provocaría un parpadeo o pisaría
         // la respuesta de una petición más reciente.
@@ -73,7 +77,12 @@ export function useFetch<T>(
           cargando: false,
           error: err instanceof ApiError ? err : new ApiError('Algo salió mal', 0),
         })
-      })
+      }
+    }
+
+    // void: se lanza y no se espera, pero el void deja claro que es a
+    // propósito y no una promesa que se olvidó de await.
+    void leer()
 
     // Al desmontar o al cambiar las dependencias se aborta la petición en
     // vuelo. Sin esto, dos respuestas pueden llegar desordenadas y la vieja
