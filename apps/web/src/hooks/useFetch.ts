@@ -6,7 +6,7 @@
 // 40 kB sería más código del que ahorra. Si el front crece hasta necesitarlas,
 // este hook se reemplaza y los componentes no se enteran.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 
 type Estado<T> = {
@@ -15,18 +15,34 @@ type Estado<T> = {
   error: ApiError | null
 }
 
+type Resultado<T> = Estado<T> & {
+  /**
+   * Vuelve a pedir los datos.
+   *
+   * Hace falta cuando algo cambia en el servidor por una acción nuestra: al
+   * mover una película de "quiero verla" a "favorita", la lista en pantalla
+   * se ha quedado vieja y hay que releerla.
+   */
+  recargar: () => void
+}
+
 export function useFetch<T>(
   // La función que pide los datos. Recibe la señal para poder cancelarse.
   pedir: (signal: AbortSignal) => Promise<T>,
   // De qué depende. Mismo papel que el array de useEffect: cuando cambia, se
   // vuelve a pedir.
   deps: unknown[],
-): Estado<T> {
+): Resultado<T> {
   const [estado, setEstado] = useState<Estado<T>>({
     datos: null,
     cargando: true,
     error: null,
   })
+
+  // Un contador que, al cambiar, vuelve a disparar el efecto. Es la forma mas
+  // simple de "pide esto otra vez" sin duplicar la logica de peticion.
+  const [intento, setIntento] = useState(0)
+  const recargar = useCallback(() => setIntento((n) => n + 1), [])
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -67,7 +83,7 @@ export function useFetch<T>(
     // si se calcularan aqui, la funcion pedir cambiaria de identidad en cada
     // render y se dispararia un bucle infinito de peticiones.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
+  }, [...deps, intento])
 
-  return estado
+  return { ...estado, recargar }
 }

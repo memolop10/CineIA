@@ -11,6 +11,8 @@
 
 import { Link, useLocation, useParams } from 'react-router'
 import { getMovie } from '../api/movies'
+import { getEstadoPelicula } from '../api/watchlist'
+import { useAuth } from '../hooks/useAuth'
 import { Poster } from '../components/movies/Poster'
 import { SaveButton } from '../components/movies/SaveButton'
 import { Chip } from '../components/ui/Chip'
@@ -38,9 +40,19 @@ export function MoviePage() {
       : null
 
   const tmdbId = Number(id)
+  const { user } = useAuth()
+
   const { datos, cargando, error } = useFetch(
     (signal) => getMovie(tmdbId, signal),
     [tmdbId],
+  )
+
+  // En qué estado está ya en tu lista, para que el botón lo muestre en vez de
+  // decir Guardar sobre algo que ya guardaste. Sin sesión no se pregunta:
+  // daría 401 y la respuesta sería la misma, null.
+  const { datos: estado, recargar: releerEstado } = useFetch(
+    (signal) => (user ? getEstadoPelicula(tmdbId, signal) : Promise.resolve(null)),
+    [tmdbId, user],
   )
 
   const volver = volverA && (
@@ -129,7 +141,12 @@ export function MoviePage() {
           )}
 
           <div className="pt-1">
-            <SaveButton tmdbId={datos.id} titulo={datos.title} />
+            <SaveButton
+              tmdbId={datos.id}
+              titulo={datos.title}
+              estadoActual={estado}
+              alCambiar={releerEstado}
+            />
           </div>
         </div>
       </article>

@@ -12,15 +12,17 @@ import { useNavigate } from 'react-router'
 import { getWatchlist } from '../api/watchlist'
 import { MovieCard } from '../components/movies/MovieCard'
 import { MovieGrid } from '../components/movies/MovieGrid'
-import { StatusBadge } from '../components/movies/StatusBadge'
+import { SaveButton } from '../components/movies/SaveButton'
 import { Button } from '../components/ui/Button'
 import { FilmReel } from '../components/ui/FilmReel'
 import { useFetch } from '../hooks/useFetch'
 import type { WatchStatus } from '../types'
 
 const PESTANAS: { estado: WatchStatus; texto: string; punto: string }[] = [
-  { estado: 'PENDING', texto: 'Pendientes', punto: 'bg-tenue' },
-  { estado: 'WATCHED', texto: 'Vistas', punto: 'bg-vista' },
+  // El texto dice que significa el estado, no como se llama en la base de
+  // datos: "Quiero verlas" se entiende sola, "Pendientes" hay que pensarla.
+  { estado: 'PENDING', texto: 'Quiero verlas', punto: 'bg-tenue' },
+  { estado: 'WATCHED', texto: 'Ya vistas', punto: 'bg-vista' },
   { estado: 'FAVORITE', texto: 'Favoritas', punto: 'bg-favorita' },
 ]
 
@@ -33,7 +35,10 @@ export function WatchlistPage() {
   // no miles: cambiar de pestaña es instantáneo y los contadores de cada una
   // salen gratis. Si algún día crece de verdad, se pasa al filtro del servidor
   // y esta página apenas cambia.
-  const { datos, cargando, error } = useFetch((signal) => getWatchlist(undefined, signal), [])
+  const { datos, cargando, error, recargar } = useFetch(
+    (signal) => getWatchlist(undefined, signal),
+    [],
+  )
 
   if (cargando) {
     return (
@@ -103,11 +108,18 @@ export function WatchlistPage() {
           {visibles.map(
             (item) =>
               item.movie && (
-                <MovieCard
-                  key={item.tmdbId}
-                  movie={item.movie}
-                  badge={<StatusBadge status={item.status} />}
-                />
+                <div key={item.tmdbId} className="flex flex-col gap-2">
+                  <MovieCard movie={item.movie} />
+                  {/* El mismo control que en la ficha: desde aqui se puede
+                      recategorizar o quitar sin salir de la lista. */}
+                  <SaveButton
+                    tmdbId={item.tmdbId}
+                    titulo={item.movie.title}
+                    estadoActual={item.status}
+                    alCambiar={recargar}
+                    size="sm"
+                  />
+                </div>
               ),
           )}
         </MovieGrid>
