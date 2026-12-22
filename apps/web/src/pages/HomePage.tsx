@@ -16,8 +16,10 @@ import { MovieCard } from '../components/movies/MovieCard'
 import { MovieGrid } from '../components/movies/MovieGrid'
 import { Button } from '../components/ui/Button'
 import { Chip } from '../components/ui/Chip'
+import { AvisoDespertando } from '../components/ui/AvisoDespertando'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useFetch } from '../hooks/useFetch'
+import { useTardanza } from '../hooks/useTardanza'
 
 // Enseñan que se puede pedir CUALQUIER cosa, que es justo lo que nadie adivina
 // solo. Sin ejemplos, la gente escribe "acción" y se lleva la decepción de un
@@ -51,6 +53,11 @@ export function HomePage() {
   // La lista de populares no depende de nada, así que el array de dependencias
   // va vacío: se pide una vez al abrir la página.
   const { datos, cargando, error } = useFetch((signal) => getPopular(1, signal), [])
+
+  // Esta es la PRIMERA petición que hace cualquiera que abre CineIA, así que
+  // es la que se come el arranque en frío de Render. Si tarda más de tres
+  // segundos, se explica; si no, no aparece nada.
+  const tarda = useTardanza(cargando)
 
   // min(3) en el backend; aquí se usa para desactivar el botón en vez de dejar
   // que la persona lo pulse y reciba un 400.
@@ -116,6 +123,8 @@ export function HomePage() {
         <h2 className="font-dato text-xs tracking-widest text-tenue uppercase">
           O mira qué ve la gente ahora
         </h2>
+
+        {tarda && <AvisoDespertando />}
 
         {cargando && (
           // Esqueletos con la forma de los carteles, para que la rejilla no dé
