@@ -8,8 +8,8 @@ una.
 No es un catálogo con filtros. Eso ya existe. Lo que esto hace distinto es
 aceptar peticiones que ningún menú de géneros sabría responder.
 
-> Proyecto personal de portfolio. El backend está terminado y probado; el front
-> está a medio conectar. Ver [Estado](#estado).
+> Proyecto personal de portfolio. Funciona de punta a punta en local, con 159
+> tests. Lo único que falta es desplegarlo. Ver [Estado](#estado).
 
 ## Cómo funciona
 
@@ -128,7 +128,8 @@ cookie de sesión.
 |---|---|
 | `npm run dev:web` / `dev:api` | Desarrollo |
 | `npm run build:web` / `build:api` | Compilar |
-| `npm run test:api` | Los 91 tests del backend |
+| `npm test` | Los 159 tests (backend y front) |
+| `npm run test:api` / `test:web` | Solo una de las dos partes |
 | `npm run check:keys` | Valida TMDB y Gemini contra sus APIs |
 | `npm run db:up` / `db:stop` / `db:down` | Contenedor de PostgreSQL |
 | `npm run db:studio` | Interfaz web para ver y editar las tablas |
@@ -149,6 +150,7 @@ Público = no hace falta cuenta.
 | `GET` | `/api/auth/me` | privado |
 | `GET` | `/api/movies/popular` · `/search?q=` · `/:id` | público |
 | `POST` | `/api/recommendations` | **público** |
+| `GET` | `/api/recommendations/:id` | según de quién sea |
 | `GET` | `/api/recommendations` (historial) | privado |
 | `GET` `PUT` `DELETE` | `/api/watchlist` · `/:tmdbId` | privado |
 | `GET` | `/api/health` | público |
@@ -174,11 +176,12 @@ APIs son gratuitas con tope.
 ## Tests
 
 ```bash
-npm run test:api
+npm test
 ```
 
-91 tests contra PostgreSQL de verdad, en una base separada (`peliculas_test`)
-que se vacía antes de cada prueba.
+**104 del backend**, contra PostgreSQL de verdad en una base separada
+(`peliculas_test`) que se vacía antes de cada prueba. **55 del front**, con
+Testing Library sobre jsdom.
 
 Qué se mockea y qué no, a propósito:
 
@@ -188,6 +191,16 @@ Qué se mockea y qué no, a propósito:
 - **TMDB y Gemini van mockeados siempre.** Llamarlos de verdad haría los tests
   lentos, dependientes de que el servicio tenga un buen día, y gastaría cuota
   en cada ejecución.
+- **El front se consulta por rol accesible** (`getByRole`, `getByLabelText`), no
+  por clase CSS. Así un cambio de maquetación no rompe los tests, y de paso cada
+  consulta comprueba que el elemento es alcanzable para un lector de pantalla:
+  si no tiene rol ni etiqueta, no se encuentra.
+
+Varias suites existen por fallos que ocurrieron de verdad y no se quiere que
+vuelvan: el emparejador de títulos que resolvía *The Matrix (2001)* al
+documental *The Matrix Revisited*, el cartel que quedaba en negro cuando la
+imagen existía pero no cargaba, y el botón de guardar que dejaba dos pestañas
+de Mi lista inalcanzables.
 
 ## Decisiones
 
@@ -205,6 +218,14 @@ que cuesta más deducir leyendo:
   tres días es mejor que una ficha rota.
 - **`MovieCache` no tiene clave foránea a nada.** La caché es desechable;
   vaciarla no debe borrar las listas de nadie.
+- **Cada recomendación tiene URL propia** (`/recomendacion/:id`). Sin eso,
+  entrar en la ficha de una película y volver atrás repetía la llamada a Gemini
+  entera: quince segundos, una fila nueva y un descuento del cupo en cada
+  vuelta. Las anónimas las ve cualquiera con el enlace; las de un usuario
+  registrado, solo él, y con 404 en vez de 403 para no confirmar que existen.
+- **La recomendación anónima se reclama al identificarse.** Quien pide una sin
+  cuenta y luego se registra la perdía: se guarda con `userId` null y el
+  historial solo enseña las que tienen dueño.
 - **Watchlist, vistas y favoritas comparten tabla** con un enum. Tablas
   separadas permitirían que una película estuviera a la vez en pendientes y en
   vistas.
@@ -213,19 +234,33 @@ que cuesta más deducir leyendo:
 
 | | |
 |---|---|
-| Backend completo y probado | ✅ |
-| Front: 7 páginas y 14 componentes | maqueta |
-| Front conectado a la API | en curso |
-| Tests del front | pendiente |
-| Despliegue | pendiente |
+| Backend: 15 endpoints | ✅ |
+| Front: 8 páginas, 17 componentes | ✅ |
+| 159 tests (104 back + 55 front) | ✅ |
+| **Despliegue** | **pendiente** |
 
-El front todavía pinta datos de ejemplo de `apps/web/src/fixtures/`. Esa
-carpeta desaparece cuando termine de conectarse.
+Todo lo demás funciona de punta a punta: pedir una recomendación sin cuenta,
+guardar una película, registrarse sin perder lo que estabas haciendo, y
+encontrarlo después en tu lista y en tu historial.
 
-Previsto: front en Netlify, API en Render, PostgreSQL gestionado en Neon. Los
-tres bajo el mismo dominio mediante un *rewrite*, porque si el front y la API
-quedaran en dominios distintos el navegador trataría la cookie de sesión como
-de terceros y la bloquearía.
+### Lo que falta
+
+**Desplegarlo.** Previsto: front en Netlify, API en Render, PostgreSQL
+gestionado en Neon. Los tres deben verse bajo el mismo dominio mediante un
+*rewrite*, porque si el front y la API quedaran en dominios distintos el
+navegador trataría la cookie de sesión como de terceros y la bloquearía. No
+daría error: simplemente todas las rutas privadas responderían 401.
+
+Dos cabos sueltos menores, los dos conscientes:
+
+- `purgeExpired()` está escrita pero no se llama desde ningún sitio. Las
+  entradas caducadas de la caché se sobrescriben solas cuando alguien vuelve a
+  pedir esa película; las que nadie vuelve a pedir se quedan. Corresponde a una
+  tarea programada del hosting, no a un `setInterval` dentro de Express, que se
+  duplicaría en cada instancia al escalar.
+- `/api/movies/search` no tiene límite de peticiones. El arreglo de verdad —el
+  *debounce* del buscador— ya está; un límite en el servidor sería solo la red
+  por si eso falla.
 
 ## Créditos
 
