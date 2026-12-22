@@ -1,0 +1,80 @@
+# Configuración de Netlify para el front de CineIA.
+#
+# Netlify sirve SOLO el front. La API vive en Render y la base de datos en
+# Neon. El motivo está explicado en el README: Netlify no ejecuta procesos
+# largos, solo funciones serverless, y meter Express ahí traería pools de
+# Prisma agotados por lambda y un timeout de 10s insuficiente para Gemini.
+
+[build]
+  # El build se lanza desde la raíz del monorepo: npm workspaces necesita ver
+  # el package.json de arriba para resolver las dependencias.
+  command = "npm run build:web"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# =============================================================================
+# EL REWRITE QUE SALVA LA SESIÓN
+# =============================================================================
+#
+# Sin esto, el front está en cineia.netlify.app y la API en onrender.com: dos
+# dominios distintos. El navegador trataría la cookie de sesión como de
+# terceros y la BLOQUEARÍA. No daría error en consola: simplemente todas las
+# rutas privadas responderían 401 aunque la persona hubiera entrado bien.
+#
+# Con el rewrite, el navegador solo ve un dominio. Es exactamente el mismo
+# efecto que el proxy de Vite en desarrollo, y por eso el código del front no
+# cambia entre los dos entornos: siempre pide /api/...
+#
+# status = 200 es la clave: eso es un PROXY de verdad, el contenido se sirve
+# desde la misma URL. Con 301 el navegador saltaría al otro dominio y
+# volveríamos a tener el problema de la cookie.
+#
+# OJO: hay que sustituir la URL por la real de Render.
+[[redirects]]
+  from = "/api/*"
+  to = "https://CAMBIAR-POR-TU-API.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+# =============================================================================
+# EL COMODÍN DE LA APLICACIÓN DE UNA PÁGINA
+# =============================================================================
+#
+# React Router gestiona las rutas en el navegador, pero Netlify no sabe que
+# /mi-lista existe: buscaría un archivo con ese nombre y devolvería 404. Esto
+# le dice que sirva index.html para cualquier ruta y deje decidir a React.
+#
+# VA DESPUÉS DEL REWRITE DE /api A PROPÓSITO. Netlify evalúa las reglas en
+# orden y se queda con la primera que encaja: si este comodín estuviera
+# arriba, se tragaría también las peticiones a /api y el front recibiría HTML
+# donde espera JSON.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# =============================================================================
+# CABECERAS
+# =============================================================================
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Impide que otra web meta CineIA en un iframe para engañar a alguien y
+    # que pulse cosas sin saberlo (clickjacking).
+    X-Frame-Options = "DENY"
+    # El navegador no intenta adivinar el tipo de un archivo ignorando lo que
+    # dice la cabecera. Evita que algo subido como texto se ejecute como script.
+    X-Content-Type-Options = "nosniff"
+    # No se manda la URL completa de CineIA a otros sitios al salir, solo el
+    # dominio. Las URLs llevan ids de recomendación.
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  # Los archivos con hash en el nombre (index-a1b2c3.js) no cambian nunca: si
+  # cambia el contenido, cambia el nombre. Se pueden cachear para siempre.
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

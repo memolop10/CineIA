@@ -1,0 +1,54 @@
+# Configuración de Render para la API de CineIA.
+#
+# Render ejecuta Express como un proceso vivo, que es justo lo que Netlify no
+# puede hacer. La base de datos NO va aquí: va en Neon, porque el plan gratuito
+# de PostgreSQL de Render caduca a los 30 días.
+#
+# Este archivo sirve para dos cosas: que Render lo lea como Blueprint y lo
+# configure solo, y que quede documentado qué hay que poner si se configura a
+# mano desde el panel.
+
+services:
+  - type: web
+    name: cineia-api
+    runtime: node
+    plan: free
+    region: oregon
+
+    # EL ORDEN DE ESTOS TRES PASOS NO ES NEGOCIABLE:
+    #
+    #   generate  src/generated/prisma está en .gitignore, así que NO viene en
+    #             el clon. Sin este paso, tsc no encuentra el cliente de Prisma
+    #             y el build falla con "cannot find module".
+    #   migrate   Crea las tablas en la base de producción. deploy y no dev:
+    #             solo aplica las migraciones que ya existen, sin preguntar
+    #             nada ni intentar generar ninguna.
+    #   build     Ahora sí, compila TypeScript.
+    buildCommand: npm install && npm run deploy:api
+    startCommand: npm run start:api
+
+    # Render consulta esto cada pocos segundos. Si deja de responder 200,
+    # asume que el proceso se colgó y lo reinicia. Tras un despliegue, espera
+    # a que responda antes de apagar la versión anterior.
+    healthCheckPath: /api/health
+
+    envVars:
+      # NODE_ENV=production activa dos cosas del código que SOLO deben estar
+      # aquí: la cookie con secure (solo viaja por HTTPS) y trust proxy en 1,
+      # para que el limitador por IP lea la IP real tras el proxy en vez de
+      # meter a todo el mundo en el mismo cupo.
+      - key: NODE_ENV
+        value: production
+
+      # sync: false significa "lo pongo yo a mano en el panel". Render no las
+      # pide por archivo precisamente para que los secretos no acaben en git.
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: TMDB_ACCESS_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+      # PORT lo asigna Render. El código ya lo lee: Number(process.env.PORT ?? 3000)

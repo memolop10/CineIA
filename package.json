@@ -27,7 +27,9 @@
     "db:seed": "tsx --env-file=apps/api/.env apps/api/prisma/seed.ts",
     "test:api": "npm run test --workspace @cineia/api",
     "test:web": "npm run test --workspace @cineia/web",
-    "test": "npm run test:api && npm run test:web"
+    "test": "npm run test:api && npm run test:web",
+    "deploy:api": "prisma generate --config apps/api/prisma7.config.ts && prisma migrate deploy --config apps/api/prisma7.config.ts && npm run build:api",
+    "start:api": "node apps/api/dist/index.js"
   },
   "engines": {
     "node": ">=22"
