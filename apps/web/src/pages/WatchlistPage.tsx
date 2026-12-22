@@ -3,12 +3,19 @@
 // Las tres pestañas SON el enum WatchStatus de la base de datos. Como una
 // película solo puede estar en un estado, no se solapan nunca y mover una de
 // sitio es cambiar un valor, no borrar y volver a crear.
+//
+// Ruta privada: el guardia la protege en routes.tsx. Aun así, si la sesión
+// caduca estando dentro, la API responde 401 y eso se maneja abajo.
 
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { getWatchlist } from '../api/watchlist'
 import { MovieCard } from '../components/movies/MovieCard'
 import { MovieGrid } from '../components/movies/MovieGrid'
 import { StatusBadge } from '../components/movies/StatusBadge'
-import { MI_LISTA } from '../fixtures/peliculas'
+import { Button } from '../components/ui/Button'
+import { FilmReel } from '../components/ui/FilmReel'
+import { useFetch } from '../hooks/useFetch'
 import type { WatchStatus } from '../types'
 
 const PESTANAS: { estado: WatchStatus; texto: string; punto: string }[] = [
@@ -18,11 +25,44 @@ const PESTANAS: { estado: WatchStatus; texto: string; punto: string }[] = [
 ]
 
 export function WatchlistPage() {
-  // Estado puramente visual. El filtrado de verdad lo hará la API con
-  // ?status=, que ya lo soporta.
+  const navegar = useNavigate()
   const [activa, setActiva] = useState<WatchStatus>('PENDING')
 
-  const visibles = MI_LISTA.filter((i) => i.status === activa)
+  // Se pide TODA la lista una vez y se filtra aquí, en lugar de llamar a la
+  // API con ?status= en cada pestaña. Una watchlist son decenas de películas,
+  // no miles: cambiar de pestaña es instantáneo y los contadores de cada una
+  // salen gratis. Si algún día crece de verdad, se pasa al filtro del servidor
+  // y esta página apenas cambia.
+  const { datos, cargando, error } = useFetch((signal) => getWatchlist(undefined, signal), [])
+
+  if (cargando) {
+    return (
+      <div className="flex justify-center py-20">
+        <FilmReel size={40} className="text-marquesina" />
+      </div>
+    )
+  }
+
+  if (error) {
+    // Si la sesión caducó mientras la persona estaba aquí, lo útil no es un
+    // mensaje de error: es ofrecer entrar otra vez.
+    const caducada = error.necesitaSesion
+    return (
+      <div className="flex flex-col items-start gap-4 py-10">
+        <p className="text-proyeccion">
+          {caducada ? 'Tu sesión ha caducado.' : error.message}
+        </p>
+        {caducada && (
+          <Button variant="marquesina" onClick={() => navegar('/entrar')}>
+            Entrar otra vez
+          </Button>
+        )}
+      </div>
+    )
+  }
+
+  const items = datos?.items ?? []
+  const visibles = items.filter((i) => i.status === activa)
 
   return (
     <div className="flex flex-col gap-6">
@@ -33,7 +73,7 @@ export function WatchlistPage() {
           sin relación entre sí. */}
       <div role="tablist" className="flex flex-wrap gap-2">
         {PESTANAS.map(({ estado, texto, punto }) => {
-          const n = MI_LISTA.filter((i) => i.status === estado).length
+          const n = items.filter((i) => i.status === estado).length
           const seleccionada = activa === estado
 
           return (
@@ -73,10 +113,18 @@ export function WatchlistPage() {
         </MovieGrid>
       ) : (
         // Un estado vacío que dice qué hacer, no solo que no hay nada.
-        <p className="py-12 text-center text-tenue">
-          Aquí no hay nada todavía. Pide una recomendación y guarda lo que te
-          llame la atención.
-        </p>
+        <div className="flex flex-col items-start gap-4 py-12">
+          <p className="text-tenue">
+            {items.length === 0
+              ? 'Aquí no hay nada todavía. Pide una recomendación y guarda lo que te llame la atención.'
+              : 'Ninguna película en este estado.'}
+          </p>
+          {items.length === 0 && (
+            <Button variant="marquesina" onClick={() => navegar('/')}>
+              Pedir una recomendación
+            </Button>
+          )}
+        </div>
       )}
     </div>
   )

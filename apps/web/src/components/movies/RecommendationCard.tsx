@@ -10,15 +10,16 @@
 import { Link, useLocation } from 'react-router'
 import { Poster } from './Poster'
 import { Button } from '../ui/Button'
+import { SaveButton } from './SaveButton'
 import type { RecommendationItem } from '../../types'
 
 type Props = {
   item: RecommendationItem
-  /** Lo rellenara el guardado cuando toque conectar la logica. */
-  onSave?: () => void
+  /** Id de la recomendacion, para no perderla si se registra desde aqui. */
+  recomendacionId?: string
 }
 
-export function RecommendationCard({ item, onSave }: Props) {
+export function RecommendationCard({ item, recomendacionId }: Props) {
   // De donde se viene, para que la ficha pueda ofrecer "volver a las
   // recomendaciones" en vez de dejar a la persona sin salida.
   const { pathname } = useLocation()
@@ -73,9 +74,12 @@ export function RecommendationCard({ item, onSave }: Props) {
         </div>
 
         <div className="flex gap-2 pt-0.5">
-          <Button variant="marquesina" size="sm" onClick={onSave}>
-            Guardar
-          </Button>
+          <SaveButton
+            tmdbId={movie.id}
+            titulo={movie.title}
+            reclamar={recomendacionId}
+            size="sm"
+          />
           <Link to={`/pelicula/${movie.id}`} state={{ volverA }}>
             <Button variant="contorno" size="sm">
               Ver ficha

@@ -2,34 +2,84 @@
 //
 // No son dos pantallas porque no son dos momentos: desde el punto de vista de
 // quien lo usa, los dos son "quiero hacer esto y me hace falta cuenta". La
-// unica diferencia es si ya la tiene. Mantener dos formularios de dos campos
-// identicos seria duplicar el trabajo y duplicar los sitios donde meter un
+// única diferencia es si ya la tiene. Mantener dos formularios de dos campos
+// idénticos sería duplicar el trabajo y duplicar los sitios donde meter un
 // fallo.
 //
-// Este componente NO sabe donde esta. Lo mismo se incrusta en una ficha de
-// pelicula que se mete en un modal: quien lo usa decide el envoltorio.
+// Este componente NO sabe dónde está. Lo mismo se incrusta en una ficha de
+// película que se mete en un modal: quien lo usa decide el envoltorio.
 
 import { useState } from 'react'
+import { useAuth } from '../../hooks/useAuth'
+import { ApiError } from '../../api/client'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 
 type Props = {
   /**
-   * Que se iba a hacer cuando aparecio el formulario, en una frase.
+   * Qué se iba a hacer cuando apareció el formulario, en una frase.
    * Por ejemplo: "guardar Matrix en tu lista".
    *
-   * Nombrar la accion concreta cambia mucho como se lee: "para guardar Matrix"
-   * es una explicacion, "inicia sesion para continuar" es un peaje.
+   * Nombrar la acción concreta cambia mucho cómo se lee: "para guardar Matrix"
+   * es una explicación, "inicia sesión para continuar" es un peaje.
    */
   motivo?: string
+
+  /**
+   * Qué hacer cuando la sesión queda abierta.
+   *
+   * Es lo que hace que la película se guarde SOLA después de registrarse, sin
+   * que la persona tenga que volver a pulsar el botón que la trajo aquí.
+   */
+  alEntrar?: () => void
+
+  /**
+   * Id de la recomendación que se acaba de pedir sin cuenta, para que no se
+   * pierda al registrarse.
+   */
+  reclamar?: string
 }
 
-export function AuthPanel({ motivo }: Props) {
-  // Unica pieza de estado del scaffold, y es puramente visual: cual de las dos
-  // caras se ensena. El envio de verdad llegara con la capa de datos.
+export function AuthPanel({ motivo, alEntrar, reclamar }: Props) {
+  const { registrarse, iniciarSesion } = useAuth()
+
   const [modo, setModo] = useState<'registro' | 'entrar'>('registro')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
 
   const esRegistro = modo === 'registro'
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault()
+    if (enviando) return
+
+    setEnviando(true)
+    setError(null)
+
+    try {
+      const datos = { email, password, claimRecommendationId: reclamar }
+      if (esRegistro) await registrarse(datos)
+      else await iniciarSesion(datos)
+      alEntrar?.()
+    } catch (err) {
+      // Los mensajes de la API están escritos para leerse («Ese email ya tiene
+      // una cuenta»), así que se enseñan tal cual en lugar de inventar otros.
+      setError(
+        err instanceof ApiError ? err.message : 'No se pudo conectar con el servidor',
+      )
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  function cambiarModo() {
+    setModo(esRegistro ? 'entrar' : 'registro')
+    // El error del modo anterior deja de tener sentido: «ese email ya tiene
+    // una cuenta» es justo el motivo por el que alguien pasa a «Entrar».
+    setError(null)
+  }
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-marquesina bg-palco p-5">
@@ -44,16 +94,17 @@ export function AuthPanel({ motivo }: Props) {
         )}
       </p>
 
-      {/* Un <form> de verdad, aunque todavia no envie nada: asi el Enter dentro
-          de un campo funciona solo, sin escuchar teclas a mano. */}
-      <form className="flex flex-col gap-3" onSubmit={(e) => e.preventDefault()}>
+      <form className="flex flex-col gap-3" onSubmit={enviar}>
         <Field
           id="auth-email"
           label="Correo electrónico"
           type="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           // autoComplete bien puesto es lo que hace que el gestor de
-          // contrasenas del navegador ofrezca rellenarlo. Sin esto, la gente
-          // escribe la contrasena a mano y acaba usando una mas debil.
+          // contraseñas del navegador ofrezca rellenarlo. Sin esto, la gente
+          // escribe la contraseña a mano y acaba usando una más débil.
           autoComplete="email"
           placeholder="tu@correo.com"
         />
@@ -61,20 +112,42 @@ export function AuthPanel({ motivo }: Props) {
           id="auth-password"
           label="Contraseña"
           type="password"
-          // Cambia segun el modo: le dice al gestor si debe PROPONER una
-          // contrasena nueva o RECUPERAR la guardada.
+          required
+          // El mismo mínimo que valida la API: avisa antes de gastar una
+          // petición que el servidor va a rechazar igual.
+          minLength={8}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          // Cambia según el modo: le dice al gestor si debe PROPONER una
+          // contraseña nueva o RECUPERAR la guardada.
           autoComplete={esRegistro ? 'new-password' : 'current-password'}
           placeholder={esRegistro ? 'mínimo 8 caracteres' : ''}
         />
 
-        <Button type="submit" variant="marquesina" className="mt-1 self-start">
-          {esRegistro
-            ? motivo
-              ? 'Crear cuenta y guardar'
-              : 'Crear cuenta'
-            : motivo
-              ? 'Entrar y guardar'
-              : 'Entrar'}
+        {error && (
+          // role="alert" hace que el lector de pantalla lo anuncie en cuanto
+          // aparece. Sin esto, quien no ve la pantalla rellena el formulario
+          // otra vez sin saber qué falló.
+          <p role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          variant="marquesina"
+          disabled={enviando}
+          className="mt-1 self-start"
+        >
+          {enviando
+            ? 'Un momento…'
+            : esRegistro
+              ? motivo
+                ? 'Crear cuenta y guardar'
+                : 'Crear cuenta'
+              : motivo
+                ? 'Entrar y guardar'
+                : 'Entrar'}
         </Button>
       </form>
 
@@ -83,15 +156,15 @@ export function AuthPanel({ motivo }: Props) {
           {esRegistro ? '¿Ya tienes cuenta?' : '¿Todavía no tienes cuenta?'}{' '}
           <button
             type="button"
-            onClick={() => setModo(esRegistro ? 'entrar' : 'registro')}
+            onClick={cambiarModo}
             className="text-marquesina underline underline-offset-2 hover:brightness-110"
           >
             {esRegistro ? 'Entrar' : 'Crear una'}
           </button>
         </p>
 
-        {/* El beneficio se nombra con el numero real del limite. Un "desbloquea
-            todo" generico no convence a nadie; "de 5 a 30" si. */}
+        {/* El beneficio se nombra con el número real del límite. Un "desbloquea
+            todo" genérico no convence a nadie; "de 5 a 30" sí. */}
         {esRegistro && (
           <p className="text-xs text-tenue">
             Con cuenta pasas de 5 a 30 recomendaciones cada cuarto de hora.

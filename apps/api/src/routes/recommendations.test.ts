@@ -267,6 +267,108 @@ describe('GET /api/recommendations/:id', () => {
   })
 })
 
+describe('reclamar una recomendación anónima al identificarse', () => {
+  // Quien pide una recomendación sin cuenta y luego se registra, la perdía:
+  // se guarda con userId null y el historial solo enseña las que tienen dueño.
+
+  async function pedirAnonima(prompt = 'algo') {
+    const res = await request(app).post('/api/recommendations').send({ prompt })
+    return res.body.id as string
+  }
+
+  it('al registrarse, la recomendación anónima pasa a ser suya', async () => {
+    const id = await pedirAnonima('de un anónimo')
+
+    const registro = await request(app).post('/api/auth/register').send({
+      email: 'ana@test.com',
+      password: 'contrasena-larga-123',
+      claimRecommendationId: id,
+    })
+    expect(registro.status).toBe(201)
+
+    const guardada = await prisma.recommendation.findUnique({ where: { id } })
+    expect(guardada!.userId).toBe(registro.body.id)
+  })
+
+  it('aparece en su historial después de reclamarla', async () => {
+    const id = await pedirAnonima('de un anónimo')
+    const registro = await request(app).post('/api/auth/register').send({
+      email: 'ana@test.com',
+      password: 'contrasena-larga-123',
+      claimRecommendationId: id,
+    })
+    const cookie = (registro.headers['set-cookie'] as unknown as string[]).find((c) =>
+      c.startsWith('cineia_session='),
+    )!
+
+    const res = await request(app).get('/api/recommendations').set('Cookie', cookie)
+
+    expect(res.body.recommendations).toHaveLength(1)
+  })
+
+  it('también funciona al ENTRAR, no solo al registrarse', async () => {
+    // Quien ya tiene cuenta y pide una recomendación antes de identificarse
+    // está exactamente en el mismo caso.
+    await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'ana@test.com', password: 'contrasena-larga-123' })
+
+    const id = await pedirAnonima()
+    const login = await request(app).post('/api/auth/login').send({
+      email: 'ana@test.com',
+      password: 'contrasena-larga-123',
+      claimRecommendationId: id,
+    })
+
+    expect(login.status).toBe(200)
+    const guardada = await prisma.recommendation.findUnique({ where: { id } })
+    expect(guardada!.userId).toBe(login.body.id)
+  })
+
+  it('NO se puede robar la recomendación de otro usuario', async () => {
+    // Este es el test que justifica el filtro userId: null del updateMany.
+    const cookieAna = await crearSesion('ana@test.com')
+    const deAna = await request(app)
+      .post('/api/recommendations')
+      .set('Cookie', cookieAna)
+      .send({ prompt: 'de ana' })
+
+    // Beto se registra mandando el id de la recomendación de Ana.
+    const beto = await request(app).post('/api/auth/register').send({
+      email: 'beto@test.com',
+      password: 'contrasena-larga-123',
+      claimRecommendationId: deAna.body.id,
+    })
+    expect(beto.status).toBe(201)
+
+    const sigueSiendoDeAna = await prisma.recommendation.findUnique({
+      where: { id: deAna.body.id },
+    })
+    expect(sigueSiendoDeAna!.userId).not.toBe(beto.body.id)
+  })
+
+  it('un id que no existe no rompe el registro', async () => {
+    // Pasa de verdad: el front puede mandar un id viejo guardado en el
+    // navegador. Perder el reclamo es un fastidio; fallar el registro entero
+    // por eso sería mucho peor.
+    const res = await request(app).post('/api/auth/register').send({
+      email: 'ana@test.com',
+      password: 'contrasena-larga-123',
+      claimRecommendationId: 'cmxnoexisteenabsoluto',
+    })
+
+    expect(res.status).toBe(201)
+  })
+
+  it('sin claimRecommendationId el registro funciona igual', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'ana@test.com', password: 'contrasena-larga-123' })
+
+    expect(res.status).toBe(201)
+  })
+})
+
 describe('GET /api/recommendations (historial)', () => {
   it('exige sesion', async () => {
     const res = await request(app).get('/api/recommendations')

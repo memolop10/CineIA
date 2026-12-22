@@ -1,15 +1,15 @@
-// Envoltorio modal del AuthPanel, para cuando lo abre el boton "Entrar" de la
+// Envoltorio modal del AuthPanel, para cuando lo abre el botón "Entrar" de la
 // barra superior.
 //
-// Cuando la cuenta se pide al intentar guardar una pelicula, el panel va
-// INCRUSTADO en la pagina, no aqui: ahi hay un contexto que conviene no perder
+// Cuando la cuenta se pide al intentar guardar una película, el panel va
+// INCRUSTADO en la página, no aquí: ahí hay un contexto que conviene no perder
 // de vista. El modal es para cuando no lo hay.
 //
 // Usa <dialog> del navegador en lugar de un div con position:fixed. Eso da
 // gratis tres cosas que a mano se olvidan casi siempre:
-//   - el foco del teclado queda atrapado dentro mientras esta abierto
+//   - el foco del teclado queda atrapado dentro mientras está abierto
 //   - Escape lo cierra
-//   - el resto de la pagina queda inerte para los lectores de pantalla
+//   - el resto de la página queda inerte para los lectores de pantalla
 
 import { useEffect, useRef } from 'react'
 import { AuthPanel } from './AuthPanel'
@@ -26,8 +26,8 @@ export function AuthModal({ open, onClose }: Props) {
     const dialog = ref.current
     if (!dialog) return
 
-    // showModal() y no show(): la version modal es la que atrapa el foco y
-    // apaga el resto de la pagina. show() solo lo muestra flotando.
+    // showModal() y no show(): la versión modal es la que atrapa el foco y
+    // apaga el resto de la página. show() solo lo muestra flotando.
     if (open && !dialog.open) dialog.showModal()
     if (!open && dialog.open) dialog.close()
   }, [open])
@@ -35,8 +35,8 @@ export function AuthModal({ open, onClose }: Props) {
   return (
     <dialog
       ref={ref}
-      // El navegador dispara "close" tambien al pulsar Escape, asi que avisar
-      // aqui cubre los dos caminos sin escuchar teclas a mano.
+      // El navegador dispara "close" también al pulsar Escape, así que avisar
+      // aquí cubre los dos caminos sin escuchar teclas a mano.
       onClose={onClose}
       // Cerrar al pulsar FUERA: el clic en el fondo tiene como destino el
       // propio <dialog>, mientras que un clic dentro tiene como destino algo
@@ -50,7 +50,9 @@ export function AuthModal({ open, onClose }: Props) {
       ].join(' ')}
       aria-label="Cuenta de CineIA"
     >
-      <AuthPanel />
+      {/* alEntrar cierra el modal en cuanto la sesión queda abierta: dejarlo
+          puesto obligaría a cerrarlo a mano después de entrar. */}
+      <AuthPanel alEntrar={onClose} />
     </dialog>
   )
 }

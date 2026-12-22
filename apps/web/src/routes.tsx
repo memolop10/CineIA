@@ -10,11 +10,16 @@
 //   /mi-lista   privada
 //   /historial  privada
 //
-// De momento NINGUNA protege nada: el scaffold no tiene sesión. El guardia de
-// rutas llega con la capa de autenticación, y su sitio es aquí.
+// Las privadas pasan por RutaPrivada, que espera a saber si hay sesión antes
+// de decidir. Sin esa espera, a quien SÍ ha entrado se le echaría de su propia
+// lista en el primer render, antes de que llegue la respuesta de /auth/me.
+//
+// Es una red, no la seguridad: el requireAuth del servidor responde 401 pase lo
+// que pase en el navegador.
 
 import { createBrowserRouter } from 'react-router'
 import { Layout } from './components/layout/Layout'
+import { RutaPrivada } from './components/auth/RutaPrivada'
 import { HomePage } from './pages/HomePage'
 import { RecommendationPage } from './pages/RecommendationPage'
 import { SearchPage } from './pages/SearchPage'
@@ -39,8 +44,22 @@ export const router = createBrowserRouter([
       { path: 'recomendacion/:id', element: <RecommendationPage /> },
       { path: 'buscar', element: <SearchPage /> },
       { path: 'pelicula/:id', element: <MoviePage /> },
-      { path: 'mi-lista', element: <WatchlistPage /> },
-      { path: 'historial', element: <HistoryPage /> },
+      {
+        path: 'mi-lista',
+        element: (
+          <RutaPrivada>
+            <WatchlistPage />
+          </RutaPrivada>
+        ),
+      },
+      {
+        path: 'historial',
+        element: (
+          <RutaPrivada>
+            <HistoryPage />
+          </RutaPrivada>
+        ),
+      },
       { path: 'entrar', element: <LoginPage /> },
       // El comodín va al final: React Router prueba en orden y este encaja con
       // todo lo que no haya encajado antes.

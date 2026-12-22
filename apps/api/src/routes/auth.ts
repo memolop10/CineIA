@@ -42,9 +42,47 @@ const credentialsSchema = z.object({
     }),
 })
 
-const registerSchema = credentialsSchema.extend({
-  displayName: z.string().trim().min(1).max(60).optional(),
+// RECLAMAR LA RECOMENDACION ANONIMA.
+//
+// Quien entra sin cuenta, pide una recomendacion y luego se registra, perdia
+// esa recomendacion para siempre: se guarda con userId null y el historial
+// solo enseña las que tienen dueño.
+//
+// Con esto, el front manda el id de la que acaba de generar y pasa a ser suya.
+// Convierte el registro en algo que suma, en lugar de un peaje que ademas te
+// hace perder lo que acababas de conseguir.
+const claimSchema = z.object({
+  claimRecommendationId: z.string().min(1).max(50).optional(),
 })
+
+const registerSchema = credentialsSchema
+  .extend({ displayName: z.string().trim().min(1).max(60).optional() })
+  .extend(claimSchema.shape)
+
+const loginSchema = credentialsSchema.extend(claimSchema.shape)
+
+/**
+ * Asigna una recomendacion anonima al usuario que acaba de identificarse.
+ *
+ * updateMany y no update por dos motivos: no lanza si el id no existe (que
+ * pasa si el front manda uno viejo), y el filtro userId: null impide robarle
+ * la recomendacion a otro usuario aunque se mande su id a proposito.
+ *
+ * Si falla, NO se interrumpe el registro: la cuenta ya esta creada y la sesion
+ * abierta. Perder el reclamo es un fastidio; fallar el registro entero por eso
+ * seria mucho peor.
+ */
+async function reclamarRecomendacion(id: string | undefined, userId: string) {
+  if (!id) return
+  try {
+    await prisma.recommendation.updateMany({
+      where: { id, userId: null },
+      data: { userId },
+    })
+  } catch (err) {
+    console.error('[auth] no se pudo reclamar la recomendacion:', err)
+  }
+}
 
 // --- La cookie de sesion -----------------------------------------------------
 
@@ -91,7 +129,7 @@ authRouter.post('/register', authLimiter, async (req, res) => {
     return res.status(400).json({ error: parsed.error.issues[0].message })
   }
 
-  const { email, password, displayName } = parsed.data
+  const { email, password, displayName, claimRecommendationId } = parsed.data
 
   try {
     const user = await prisma.user.create({
@@ -101,6 +139,9 @@ authRouter.post('/register', authLimiter, async (req, res) => {
       // de cometer y de los mas graves.
       select: { id: true, email: true, displayName: true, createdAt: true },
     })
+
+    // La recomendacion que acababa de pedir sin cuenta pasa a ser suya.
+    await reclamarRecomendacion(claimRecommendationId, user.id)
 
     // Se inicia sesion automaticamente al registrarse: obligar a rellenar el
     // formulario otra vez, justo despues de crear la cuenta, es friccion sin
@@ -129,14 +170,14 @@ authRouter.post('/register', authLimiter, async (req, res) => {
 // --- POST /api/auth/login ----------------------------------------------------
 
 authRouter.post('/login', authLimiter, async (req, res) => {
-  const parsed = credentialsSchema.safeParse(req.body)
+  const parsed = loginSchema.safeParse(req.body)
   if (!parsed.success) {
     // Mensaje generico tambien aqui: decir "el email no tiene formato valido"
     // esta bien, pero no damos pistas sobre la contrasena.
     return res.status(400).json({ error: 'Email o contraseña no válidos' })
   }
 
-  const { email, password } = parsed.data
+  const { email, password, claimRecommendationId } = parsed.data
 
   try {
     const user = await prisma.user.findUnique({
@@ -160,6 +201,10 @@ authRouter.post('/login', authLimiter, async (req, res) => {
     if (!(await verifyPassword(password, user.passwordHash))) {
       return res.status(401).json({ error: 'Email o contraseña incorrectos' })
     }
+
+    // Tambien al entrar, no solo al registrarse: quien ya tiene cuenta y
+    // pide una recomendacion antes de identificarse esta en el mismo caso.
+    await reclamarRecomendacion(claimRecommendationId, user.id)
 
     startSession(res, user.id)
     // passwordHash NO se incluye en la respuesta, aunque si se haya consultado.

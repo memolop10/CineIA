@@ -123,7 +123,9 @@ function Resultados({ datos }: { datos: Recommendation }) {
 
       <div className="flex flex-col gap-3">
         {datos.items.map((item) => (
-          <RecommendationCard key={item.tmdbId} item={item} />
+          // Se pasa el id de la recomendacion para que, si alguien se registra
+          // desde el boton de guardar, no la pierda: el backend se la asigna.
+          <RecommendationCard key={item.tmdbId} item={item} recomendacionId={datos.id} />
         ))}
       </div>
 
