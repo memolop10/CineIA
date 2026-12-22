@@ -30,6 +30,20 @@ import type { Movie, MovieDetails } from './tmdb.js'
 // peliculas distintas con el mismo titulo.
 const YEAR_TOLERANCE = 1
 
+// Cuanto vale cada senal al elegir entre los resultados de TMDB. Ver el
+// comentario largo dentro de pickMatch: son sumandos, no una jerarquia.
+//
+// Titulo y ano pesan igual a proposito. Cada uno falla en casos distintos y
+// ninguno es mas fiable que el otro: la IA se equivoca de ano tanto como da
+// el titulo original romanizado.
+const PESO_TITULO = 2
+const PESO_ANO = 2
+// Dividido entre la posicion, asi que el primer resultado se lleva 1.5 y el
+// quinto 0.3. Nunca basta por si solo: ese es el trabajo del umbral.
+const PESO_POPULARIDAD = 1.5
+// El minimo para aceptar un resultado. Por debajo se descarta la sugerencia.
+const UMBRAL = 2.5
+
 // Pasa a minusculas y quita los acentos, para que "Amelie" encuentre a
 // "Amélie". El truco: normalize('NFD') separa cada letra acentuada en letra +
 // marca de acento, y el rango ̀-ͯ borra esas marcas sueltas.
@@ -61,36 +75,59 @@ function pickMatch(suggestion: Suggestion, results: Movie[]): Movie | null {
   const anoCoincide = (r: Movie) =>
     r.year !== null && Math.abs(r.year - suggestion.year) <= YEAR_TOLERANCE
 
-  // EL ORDEN DE ESTAS TRES COMPROBACIONES IMPORTA, y no es el intuitivo.
+  // POR QUE SE PUNTUA EN VEZ DE APLICAR REGLAS EN ORDEN.
   //
-  // La primera version filtraba por ano antes de mirar el titulo, y con
-  // "The Matrix (2001)" (ano equivocado, la pelicula es de 1999) devolvia
-  // "The Matrix Revisited", un documental de 2001. El ano cuadraba y el titulo
-  // se parecia lo justo para colarse.
+  // Hubo dos intentos previos, y cada uno arreglaba un caso rompiendo el otro:
   //
-  // El titulo identifica la pelicula; el ano solo desempata entre homonimas.
-  // Por eso el titulo exacto manda sobre el ano, y no al reves.
+  //   Ano primero  "The Matrix (2001)" (ano equivocado) devolvia "The Matrix
+  //                Revisited", un documental de 2001.
+  //   Titulo primero  "Paprika (2006)" con el titulo original romanizado en
+  //                vez de パプリカ devolvia la Paprika italiana de 1959, porque
+  //                CINCO peliculas se llaman exactamente asi.
+  //
+  // El fallo era tratar las senales como una jerarquia fija, cuando lo que
+  // cambia es cuanto vale cada una en esa busqueda concreta. En Matrix el ano
+  // era el dato malo; en Paprika, el titulo.
+  //
+  // Mirando los resultados reales de los dos casos aparece lo que tenian en
+  // comun: LA PELICULA CORRECTA ERA LA PRIMERA DE TMDB EN AMBOS. Su orden por
+  // popularidad ya hace la mayor parte del trabajo, y el titulo y el ano
+  // confirman o descartan.
+  //
+  // Asi que cada candidato suma puntos y gana el mejor. Ninguna senal manda
+  // sobre las otras: se suman.
 
-  // 1. Titulo exacto Y ano correcto: no hay duda posible.
-  const ideal = results.find((r) => tituloCoincide(r) && anoCoincide(r))
-  if (ideal) return ideal
+  const puntuar = (r: Movie, posicion: number): number => {
+    let p = 0
+    if (tituloCoincide(r)) p += PESO_TITULO
+    if (anoCoincide(r)) p += PESO_ANO
+    // La popularidad decae rapido: el primero vale mucho, el quinto casi nada.
+    // TMDB ordena por lo conocida que es la pelicula, y la IA recomienda cine
+    // que la gente conoce.
+    p += PESO_POPULARIDAD / (1 + posicion)
+    return p
+  }
 
-  // 2. Titulo exacto aunque el ano no cuadre. Cubre que la IA se equivoque de
-  //    ano en una pelicula que si existe, que es lo que pasaba arriba.
-  const porTitulo = results.find(tituloCoincide)
-  if (porTitulo) return porTitulo
+  let mejor: Movie | null = null
+  let mejorPuntos = 0
 
-  // 3. Sin titulo exacto en ningun resultado, se acepta el ano como ultimo
-  //    recurso: cubre diferencias de puntuacion o articulos ("El club de la
-  //    lucha" vs "El club de la pelea"). TMDB ordena por popularidad, asi que
-  //    el primero es el mas conocido de ese ano.
-  const porAno = results.filter(anoCoincide)
-  if (porAno.length > 0) return porAno[0]
+  results.forEach((r, i) => {
+    const p = puntuar(r, i)
+    if (p > mejorPuntos) {
+      mejor = r
+      mejorPuntos = p
+    }
+  })
 
-  // Hay resultados, pero ninguno es creible. Se descarta: devolver la pelicula
-  // equivocada con una explicacion que no le corresponde es peor que devolver
-  // una recomendacion menos.
-  return null
+  // EL UMBRAL ES LO QUE DESCARTA LAS ALUCINACIONES.
+  //
+  // Sin el, el primer resultado de cualquier busqueda ganaria por su sola
+  // posicion: una pelicula inventada devolveria lo primero que TMDB tuviera a
+  // mano, con la explicacion de otra pelicula pegada.
+  //
+  // Con 2.5, hace falta que el titulo O el ano encajen ademas de estar bien
+  // colocado. Solo la popularidad no basta.
+  return mejorPuntos >= UMBRAL ? mejor : null
 }
 
 // Busca una sugerencia en TMDB. Dos intentos: titulo original y, si falla,

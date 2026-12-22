@@ -68,21 +68,91 @@ describe('eleccion del resultado correcto', () => {
     expect(r[0].tmdbId).toBe(603)
   })
 
-  it('EL BUG QUE YA PASO: con el ano equivocado, manda el titulo exacto', async () => {
-    // Esto es exactamente lo que devolvia TMDB al buscar "The Matrix": el
-    // documental de 2001 aparecia antes y cuadraba con el ano que dio la IA.
+  // LOS DATOS DE ESTOS DOS TESTS SON REALES, copiados de lo que devuelve TMDB.
+  //
+  // No es pedanteria: la primera version de este archivo inventaba resultados
+  // simplificados y puso el documental de Matrix EN PRIMERA POSICION, algo que
+  // TMDB nunca hace. El test pasaba y el codigo fallaba contra la API de
+  // verdad. Un mock que no se parece a la realidad da una confianza falsa, que
+  // es peor que no tener test.
+
+  it('EL PRIMER BUG: ano equivocado en una pelicula conocida', async () => {
+    // Resultados reales de searchMovies("The Matrix"), en su orden real.
+    // Fijate en que hay DOS titulos exactos: 603 y 1386216.
     vi.mocked(searchMovies).mockResolvedValue(
       busqueda([
-        resultado(14543, 'The Matrix Revisited', 'The Matrix Revisited', 2001),
         resultado(603, 'Matrix', 'The Matrix', 1999),
+        resultado(604, 'Matrix recargado', 'The Matrix Reloaded', 2003),
+        resultado(624860, 'Matrix resurrecciones', 'The Matrix Resurrections', 2021),
+        resultado(605, 'Matrix: Revoluciones', 'The Matrix Revolutions', 2003),
+        resultado(14543, 'The Matrix Revisited', 'The Matrix Revisited', 2001),
+        resultado(1386216, 'The Matrix', 'The Matrix', 2004),
       ]),
     )
 
     // La IA se equivoca de ano: Matrix es de 1999, no de 2001.
     const r = await resolveSuggestions([sugerencia('Matrix', 'The Matrix', 2001)])
 
-    // El titulo identifica la pelicula; el ano solo desempata entre homonimas.
+    // 603 gana por titulo exacto (+2) y primera posicion (+1.5) = 3.5, frente
+    // al documental, que solo tiene el ano (+2) y la quinta posicion (+0.3).
     expect(r[0].tmdbId).toBe(603)
+  })
+
+  it('EL SEGUNDO BUG: el titulo original mal y cinco homonimas', async () => {
+    // Resultados reales de searchMovies("Paprika"), en su orden real.
+    //
+    // La IA propuso "Paprika (2006)" con el titulo original romanizado en vez
+    // de パプリカ, asi que el anime NO coincide de titulo. Y CINCO peliculas se
+    // llaman exactamente "Paprika". La version anterior daba prioridad
+    // absoluta al titulo exacto y elegia la italiana de 1959.
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([
+        resultado(4977, 'Paprika: El reino de los sueños', 'パプリカ', 2006),
+        resultado(315646, 'Paprika', 'Paprika', 1959),
+        resultado(1179987, 'Paprika', 'Paprika', 1933),
+        resultado(492038, 'Paprika', 'Paprika', 1932),
+        resultado(493397, 'Paprika', 'Paprika', 2018),
+      ]),
+    )
+
+    const r = await resolveSuggestions([sugerencia('Paprika', 'Paprika', 2006)])
+
+    // 4977 gana por ano (+2) y primera posicion (+1.5) = 3.5, frente a la de
+    // 1959, que tiene el titulo (+2) y la segunda posicion (+0.75) = 2.75.
+    expect(r[0].tmdbId).toBe(4977)
+  })
+
+  it('cuando ninguna senal es fuerte, descarta en vez de adivinar', async () => {
+    // Resultados plausibles pero flojos: el titulo no coincide, el ano tampoco.
+    // Solo queda la posicion, y eso NO basta.
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([
+        resultado(111, 'Otra cosa', 'Something Unrelated', 1975),
+        resultado(222, 'Y otra mas', 'Another Thing', 1980),
+      ]),
+    )
+
+    const r = await resolveSuggestions([sugerencia('Zorg', 'The Last Voyage of Zorg', 2017)])
+
+    // Sin umbral, el primer resultado ganaria por su sola posicion y
+    // devolveriamos una pelicula al azar con la explicacion de otra.
+    expect(r).toHaveLength(0)
+  })
+
+  it('el titulo exacto en primera posicion basta aunque falle el ano', async () => {
+    // Si la IA nombra bien una pelicula que existe y se equivoca de ano, y ese
+    // titulo es lo primero que devuelve TMDB, se acepta: es lo que haria
+    // cualquiera. 2 + 1.5 = 3.5, por encima del umbral.
+    vi.mocked(searchMovies).mockResolvedValue(
+      busqueda([
+        resultado(315646, 'Paprika', 'Paprika', 1959),
+        resultado(492038, 'Paprika', 'Paprika', 1932),
+      ]),
+    )
+
+    const r = await resolveSuggestions([sugerencia('Paprika', 'Paprika', 1990)])
+
+    expect(r[0].tmdbId).toBe(315646)
   })
 
   it('acepta el ano como ultimo recurso si ningun titulo encaja', async () => {
