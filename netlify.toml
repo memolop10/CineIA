@@ -31,10 +31,9 @@
 # desde la misma URL. Con 301 el navegador saltaría al otro dominio y
 # volveríamos a tener el problema de la cookie.
 #
-# OJO: hay que sustituir la URL por la real de Render.
 [[redirects]]
   from = "/api/*"
-  to = "https://CAMBIAR-POR-TU-API.onrender.com/api/:splat"
+  to = "https://cineia-api-iiuj.onrender.com/api/:splat"
   status = 200
   force = true
 
