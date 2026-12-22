@@ -24,7 +24,16 @@ services:
     #             solo aplica las migraciones que ya existen, sin preguntar
     #             nada ni intentar generar ninguna.
     #   build     Ahora sí, compila TypeScript.
-    buildCommand: npm install && npm run deploy:api
+    # --include=dev NO es opcional, y costó un despliegue fallido descubrirlo.
+    #
+    # NODE_ENV está en production (unas líneas más abajo, y tiene que estarlo),
+    # y npm respeta esa variable: se salta las devDependencies por su cuenta.
+    # Pero prisma y typescript VIVEN ahí, porque son herramientas de
+    # construcción y no deben acabar en la imagen final.
+    #
+    # Sin esta opción, Render instala, no encuentra el comando prisma y el
+    # build muere antes de generar nada.
+    buildCommand: npm install --include=dev && npm run deploy:api
     startCommand: npm run start:api
 
     # Render consulta esto cada pocos segundos. Si deja de responder 200,
