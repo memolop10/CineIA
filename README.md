@@ -1,5 +1,7 @@
 # CineIA
 
+### 🎬 [cineiarecomendations.netlify.app](https://cineiarecomendations.netlify.app)
+
 Recomendador de películas. Describes con tus palabras lo que te apetece ver
 —«algo como Interstellar pero de menos de dos horas», «comedias españolas de
 los 80»— y una IA te propone películas reales, explicando por qué encaja cada
@@ -8,8 +10,15 @@ una.
 No es un catálogo con filtros. Eso ya existe. Lo que esto hace distinto es
 aceptar peticiones que ningún menú de géneros sabría responder.
 
-> Proyecto personal de portfolio. Funciona de punta a punta en local, con 159
-> tests. Lo único que falta es desplegarlo. Ver [Estado](#estado).
+**No hace falta cuenta para probarlo**: pedir recomendaciones y buscar son
+públicos. La cuenta se ofrece solo cuando intentas guardar algo.
+
+> **La primera visita puede tardar hasta un minuto.** La API está en el plan
+> gratuito de Render, que apaga el servicio tras 15 minutos sin tráfico y lo
+> arranca de nuevo con la siguiente petición. A partir de ahí va rápido.
+
+Proyecto personal de portfolio, con 159 tests y comentado explicando el porqué
+de cada decisión. Ver [Estado](#estado).
 
 ## Cómo funciona
 
@@ -237,21 +246,31 @@ que cuesta más deducir leyendo:
 | Backend: 15 endpoints | ✅ |
 | Front: 8 páginas, 17 componentes | ✅ |
 | 159 tests (104 back + 55 front) | ✅ |
-| **Despliegue** | **pendiente** |
+| Desplegado y funcionando | ✅ |
 
-Todo lo demás funciona de punta a punta: pedir una recomendación sin cuenta,
-guardar una película, registrarse sin perder lo que estabas haciendo, y
-encontrarlo después en tu lista y en tu historial.
+Funciona de punta a punta: pedir una recomendación sin cuenta, guardar una
+película, registrarse sin perder lo que estabas haciendo, y encontrarlo después
+en tu lista y en tu historial.
 
-### Lo que falta
+### Dónde vive cada pieza
 
-**Desplegarlo.** Previsto: front en Netlify, API en Render, PostgreSQL
-gestionado en Neon. Los tres deben verse bajo el mismo dominio mediante un
-*rewrite*, porque si el front y la API quedaran en dominios distintos el
-navegador trataría la cookie de sesión como de terceros y la bloquearía. No
-daría error: simplemente todas las rutas privadas responderían 401.
+```
+Netlify ──rewrite /api/*──▶ Render ──▶ Gemini
+  front                      API    ──▶ TMDB
+                              │
+                              └──────▶ Neon (PostgreSQL)
+```
 
-Dos cabos sueltos menores, los dos conscientes:
+El *rewrite* no es un detalle de configuración: es lo que mantiene viva la
+sesión. Sin él, el front en `netlify.app` y la API en `onrender.com` son
+dominios distintos, el navegador trata la cookie como de terceros y la bloquea.
+No daría error en consola: simplemente todas las rutas privadas responderían
+401. Con el rewrite, el navegador solo ve un dominio, y la cookie se guarda bajo
+el de Netlify.
+
+### Cabos sueltos
+
+Los dos conscientes, declarados para que no parezcan descuidos:
 
 - `purgeExpired()` está escrita pero no se llama desde ningún sitio. Las
   entradas caducadas de la caché se sobrescriben solas cuando alguien vuelve a
